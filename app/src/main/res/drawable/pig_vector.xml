@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="180dp"
+    android:viewportWidth="240"
+    android:viewportHeight="180">
+
+    <!-- Cola rizada -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,96 C26,88 28,54 50,58 C68,62 64,84 49,79"
+        android:strokeColor="#E75480"
+        android:strokeLineCap="round"
+        android:strokeWidth="6" />
+
+    <!-- Patas -->
+    <path
+        android:fillColor="#F48FB1"
+        android:pathData="M72,132 L92,132 L92,162 L72,162 Z" />
+    <path
+        android:fillColor="#F48FB1"
+        android:pathData="M100,138 L120,138 L120,162 L100,162 Z" />
+    <path
+        android:fillColor="#F48FB1"
+        android:pathData="M142,138 L162,138 L162,162 L142,162 Z" />
+    <path
+        android:fillColor="#F48FB1"
+        android:pathData="M170,130 L190,130 L190,162 L170,162 Z" />
+
+    <!-- Cuerpo -->
+    <path
+        android:fillColor="#FFB6D5"
+        android:pathData="M48,100 A72,48 0 1,0 192,100 A72,48 0 1,0 48,100 Z" />
+
+    <!-- Oreja trasera -->
+    <path
+        android:fillColor="#F48FB1"
+        android:pathData="M142,62 L146,30 L172,50 Z" />
+
+    <!-- Cabeza -->
+    <path
+        android:fillColor="#FFC7DE"
+        android:pathData="M134,88 A38,38 0 1,0 210,88 A38,38 0 1,0 134,88 Z" />
+
+    <!-- Oreja delantera -->
+    <path
+        android:fillColor="#F06292"
+        android:pathData="M158,58 L176,32 L192,60 Z" />
+
+    <!-- Mejilla -->
+    <path
+        android:fillColor="#FF8FBE"
+        android:pathData="M150,100 A10,7 0 1,0 170,100 A10,7 0 1,0 150,100 Z" />
+
+    <!-- Hocico -->
+    <path
+        android:fillColor="#F48FB1"
+        android:pathData="M176,96 A18,13 0 1,0 212,96 A18,13 0 1,0 176,96 Z"
+        android:strokeColor="#E75480"
+        android:strokeWidth="2" />
+    <path
+        android:fillColor="#AD1457"
+        android:pathData="M186,96 A3.5,4.5 0 1,0 193,96 A3.5,4.5 0 1,0 186,96 Z" />
+    <path
+        android:fillColor="#AD1457"
+        android:pathData="M198,96 A3.5,4.5 0 1,0 205,96 A3.5,4.5 0 1,0 198,96 Z" />
+
+    <!-- Ojo -->
+    <path
+        android:fillColor="#263238"
+        android:pathData="M163,75 A5,5 0 1,0 173,75 A5,5 0 1,0 163,75 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M166,72 A1.8,1.8 0 1,0 169.6,72 A1.8,1.8 0 1,0 166,72 Z" />
+
+    <!-- Sonrisa -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M178,114 Q192,124 204,112"
+        android:strokeColor="#AD1457"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+</vector>

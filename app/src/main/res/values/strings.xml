@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cerdito Juguetón</string>
+    <string name="title">Cerdito Juguetón</string>
+    <string name="subtitle">Tócame y haré ruiditos de cerdito</string>
+    <string name="pig_description">Cerdito juguetón. Toca el cerdito para que haga oink.</string>
+    <string name="status_ready">Hola, soy tu cerdito. ¡Tócame!</string>
+    <string name="feed_button">Alimentar al cerdito</string>
+    <string name="feed_apple">Manzana</string>
+    <string name="feed_carrot">Zanahoria</string>
+    <string name="feed_corn">Maíz</string>
+    <string name="play_button">Jugar con el cerdito</string>
+    <string name="belly_label">Tripa</string>
+</resources>
