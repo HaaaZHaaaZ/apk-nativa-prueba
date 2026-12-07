@@ -1,6 +1,6 @@
 # APK Nativa Prueba — Cerdito Juguetón
 
-![version](https://img.shields.io/badge/version-0.2.0-informational)
+![version](https://img.shields.io/badge/version-0.2.1-informational)
 
 App Android nativa de prueba en Kotlin (solo framework de Android, sin dependencias externas).
 
@@ -30,5 +30,5 @@ La compilacion en este repo la hace GitHub Actions (workflow `Android`, runner e
 
 - applicationId: `com.brayan.cerditojugueton`
 - minSdk 26, targetSdk/compileSdk 36
-- versionName 0.2.0 (versionCode 2)
+- versionName 0.2.1 (versionCode 3)
 - Gradle 8.13, Android Gradle Plugin 8.13.2, Kotlin 2.1.21, JDK 17

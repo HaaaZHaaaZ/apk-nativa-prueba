@@ -307,7 +307,7 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply { bottomMargin = dp(8f) }
+            ).apply { bottomMargin = dp(8f).toInt() }
         }
         effectLayer.addView(food)
         food.animate()

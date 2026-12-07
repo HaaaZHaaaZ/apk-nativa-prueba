@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 - 2026-12-07
+
+- Correccion de compilacion: el margen inferior del emoji de comida en vuelo era Float y la API espera Int (`.toInt()`).
+
 ## 0.2.0 - 2026-12-07
 
 - Rediseño como juego interactivo para una niña de 2 años: botones enormes siempre visibles, sin menus desplegables.
