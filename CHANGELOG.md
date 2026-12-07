@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - 2026-12-07
+
+- Rediseño como juego interactivo para una niña de 2 años: botones enormes siempre visibles, sin menus desplegables.
+- Animacion continua de la cerdita (balanceo) y de los globos.
+- Particulas de corazones/estrellas y comida que vuela hacia la cerdita al tocarla/alimentarla.
+- Globos de colores que explotan con sonido «PUM» sintetizado; al explotar el primero, la cerdita se pone un lazo.
+- Boton para dar vueltas (giro de 360 grados con chillido) y contador de estrellas en pantalla.
+
 ## 0.1.0 - 2026-12-07
 
 - Primera version: app nativa minima «Cerdito Jugueton».
