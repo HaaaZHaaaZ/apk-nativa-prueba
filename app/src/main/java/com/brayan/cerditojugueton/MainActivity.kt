@@ -1,62 +1,56 @@
 package com.brayan.cerditojugueton
 
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Bundle
-import android.view.Gravity
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.Button
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import kotlin.random.Random
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), CorralView.Listener {
 
     private lateinit var soundPool: SoundPool
-    private var oinkSoundIds: List<Int> = emptyList()
-    private var squealSoundId: Int = 0
-    private var munchSoundId: Int = 0
-    private var popSoundId: Int = 0
+    private val sounds = HashMap<CorralView.Sfx, List<Int>>()
 
-    private lateinit var pigImage: ImageView
-    private lateinit var bowImage: ImageView
-    private lateinit var effectLayer: FrameLayout
+    private lateinit var corral: CorralView
     private lateinit var statusText: TextView
     private lateinit var statsText: TextView
     private lateinit var starsText: TextView
     private lateinit var bellyProgress: ProgressBar
 
-    private val idleAnimators = mutableListOf<ObjectAnimator>()
-
+    private val handler = Handler(Looper.getMainLooper())
     private var oinks = 0
     private var comidas = 0
     private var juegos = 0
     private var stars = 0
 
-    private val happyPhrases = listOf(
-        "¡Oink!",
-        "¡Hola! 🐷",
-        "¡Uiiiii!",
-        "¡Qué divertido!",
-        "¡Oink oink!"
-    )
+    private val happyPhrases = listOf("¡Oink!", "¡Hola! 🐷", "¡Uiiiii!", "¡Qué divertido!", "¡Oink oink!")
+    private val foodNames = listOf("manzana", "zanahoria", "maíz")
+
+    /** La pancita se va vaciando poco a poco mientras la app esta abierta. */
+    private val hungerTick = object : Runnable {
+        override fun run() {
+            bellyProgress.progress = (bellyProgress.progress - 1).coerceAtLeast(0)
+            if (bellyProgress.progress == 20) statusText.text = "¡Tengo hambre! 🍎🥕🌽"
+            handler.postDelayed(this, 5000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        pigImage = findViewById(R.id.pigImage)
-        bowImage = findViewById(R.id.bowImage)
-        effectLayer = findViewById(R.id.effectLayer)
+        corral = findViewById(R.id.corral)
         statusText = findViewById(R.id.statusText)
         statsText = findViewById(R.id.statsText)
         starsText = findViewById(R.id.starsText)
         bellyProgress = findViewById(R.id.bellyProgress)
+        corral.listener = this
 
         initSounds()
 
@@ -66,57 +60,44 @@ class MainActivity : Activity() {
             juegos = savedInstanceState.getInt(KEY_JUEGOS, 0)
             stars = savedInstanceState.getInt(KEY_STARS, 0)
             bellyProgress.progress = savedInstanceState.getInt(KEY_BELLY, 45)
-            if (savedInstanceState.getBoolean(KEY_BOW, false)) {
-                bowImage.visibility = View.VISIBLE
-                bowImage.scaleX = 1f
-                bowImage.scaleY = 1f
-            }
-            updateStats()
+            corral.restoreState(savedInstanceState)
         }
+        updateStats()
 
-        startIdleAnimations()
+        findViewById<Button>(R.id.feedAppleButton).setOnClickListener { throwFood("🍎", 0) }
+        findViewById<Button>(R.id.feedCarrotButton).setOnClickListener { throwFood("🥕", 1) }
+        findViewById<Button>(R.id.feedCornButton).setOnClickListener { throwFood("🌽", 2) }
 
-        pigImage.setOnClickListener {
-            oinks++
-            addStar()
-            playRandomOink()
-            bouncePig()
-            spawnParticles(listOf("❤️", "⭐", "💖"))
-            statusText.text = happyPhrases.random()
-            bellyProgress.progress = (bellyProgress.progress - 1).coerceAtLeast(0)
-            updateStats()
-        }
-
-        findViewById<Button>(R.id.feedAppleButton).setOnClickListener {
-            feedPiggy("🍎", "manzana", 20)
-        }
-        findViewById<Button>(R.id.feedCarrotButton).setOnClickListener {
-            feedPiggy("🥕", "zanahoria", 15)
-        }
-        findViewById<Button>(R.id.feedCornButton).setOnClickListener {
-            feedPiggy("🌽", "maíz", 25)
-        }
-
-        val balloons = listOf(
+        listOf(
             findViewById<TextView>(R.id.balloonPink) to "rosa",
             findViewById<TextView>(R.id.balloonYellow) to "amarillo",
             findViewById<TextView>(R.id.balloonBlue) to "azul"
-        )
-        balloons.forEach { (view, colorName) ->
+        ).forEachIndexed { index, (view, colorName) ->
             view.setOnClickListener { popBalloon(view, colorName) }
+            view.animate().translationY(-10f).setDuration(650L + index * 130L).start()
+            startBalloonBob(view, 650L + index * 130L)
         }
 
         findViewById<Button>(R.id.playButton).setOnClickListener {
             juegos++
             addStar()
-            if (squealSoundId != 0) {
-                soundPool.play(squealSoundId, 0.9f, 0.9f, 1, 0, 1.0f)
-            }
-            spinPig()
-            spawnParticles(listOf("🎈", "⭐", "❤️"))
+            play(CorralView.Sfx.SQUEAL, 0f, 0.95f)
+            corral.spin()
             statusText.text = "¡A dar vueltas! ¡Uiiiii!"
             updateStats()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        corral.resume()
+        handler.postDelayed(hungerTick, 5000)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        corral.pause()
+        handler.removeCallbacks(hungerTick)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -126,123 +107,115 @@ class MainActivity : Activity() {
         outState.putInt(KEY_JUEGOS, juegos)
         outState.putInt(KEY_STARS, stars)
         outState.putInt(KEY_BELLY, bellyProgress.progress)
-        outState.putBoolean(KEY_BOW, bowImage.visibility == View.VISIBLE)
+        corral.saveState(outState)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        idleAnimators.forEach { it.cancel() }
-        idleAnimators.clear()
-        if (::soundPool.isInitialized) {
-            soundPool.release()
-        }
+        handler.removeCallbacksAndMessages(null)
+        if (::soundPool.isInitialized) soundPool.release()
     }
 
-    private fun startIdleAnimations() {
-        val bob = ObjectAnimator.ofFloat(pigImage, View.TRANSLATION_Y, 0f, -14f)
-        bob.duration = 950
-        bob.repeatCount = ValueAnimator.INFINITE
-        bob.repeatMode = ValueAnimator.REVERSE
-        bob.start()
-        idleAnimators.add(bob)
+    // ---------- CorralView.Listener ----------
 
-        val balloons = listOf(
-            findViewById<TextView>(R.id.balloonPink),
-            findViewById<TextView>(R.id.balloonYellow),
-            findViewById<TextView>(R.id.balloonBlue)
-        )
-        balloons.forEachIndexed { index, balloon ->
-            val bounce = ObjectAnimator.ofFloat(balloon, View.TRANSLATION_Y, 0f, -10f)
-            bounce.duration = 650L + index * 130L
-            bounce.startDelay = index * 160L
-            bounce.repeatCount = ValueAnimator.INFINITE
-            bounce.repeatMode = ValueAnimator.REVERSE
-            bounce.start()
-            idleAnimators.add(bounce)
-        }
+    override fun onSound(sfx: CorralView.Sfx, pan: Float, volume: Float) = play(sfx, pan, volume)
+
+    override fun onPigTapped() {
+        oinks++
+        addStar()
+        statusText.text = happyPhrases.random()
+        updateStats()
     }
 
-    private fun initSounds() {
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(6)
-            .setAudioAttributes(attributes)
-            .build()
-        oinkSoundIds = listOf(
-            soundPool.load(this, R.raw.oink_1, 1),
-            soundPool.load(this, R.raw.oink_2, 1)
-        )
-        squealSoundId = soundPool.load(this, R.raw.squeal, 1)
-        munchSoundId = soundPool.load(this, R.raw.munch, 1)
-        popSoundId = soundPool.load(this, R.raw.pop, 1)
-    }
-
-    private fun playRandomOink() {
-        if (oinkSoundIds.isEmpty()) return
-        val id = oinkSoundIds.random()
-        if (id != 0) {
-            soundPool.play(id, 0.95f, 0.95f, 1, 0, 0.95f + Random.nextFloat() * 0.25f)
-        }
-    }
-
-    private fun feedPiggy(emoji: String, food: String, amount: Int) {
+    override fun onFoodEaten(kind: Int) {
         comidas++
         addStar()
-        bellyProgress.progress = (bellyProgress.progress + amount).coerceAtMost(100)
-        if (munchSoundId != 0) {
-            soundPool.play(munchSoundId, 0.9f, 0.9f, 1, 0, 1.0f)
-        }
-        bouncePig()
-        flyFood(emoji)
-        spawnParticles(listOf("❤️", "⭐"))
+        bellyProgress.progress = (bellyProgress.progress + FOOD_VALUES[kind]).coerceAtMost(100)
+        val food = foodNames[kind]
         statusText.text = when {
             bellyProgress.progress >= 100 -> "¡Estoy llenito! 🐷"
             bellyProgress.progress >= 70 -> "¡Ñam ñam! ¡Qué delicia de $food!"
             else -> "¡Ñam! ¡Me gusta el $food!"
         }
+        if (bellyProgress.progress >= 100) {
+            handler.postDelayed({ play(CorralView.Sfx.HAPPY, 0f, 0.9f) }, 700)
+        }
         updateStats()
+    }
+
+    override fun onMessage(text: String) {
+        statusText.text = text
+    }
+
+    // ---------- Acciones ----------
+
+    private fun throwFood(emoji: String, kind: Int) {
+        corral.dropFood(emoji, kind)
+        statusText.text = "¡Ahí va ${foodNames[kind]}! $emoji"
     }
 
     private fun popBalloon(balloon: TextView, colorName: String) {
-        val popped = balloon.tag as? Boolean ?: false
-        if (popped) return
+        if (balloon.tag as? Boolean == true) return
         balloon.tag = true
         juegos++
         addStar()
-        if (popSoundId != 0) {
-            soundPool.play(popSoundId, 0.95f, 0.95f, 1, 0, 1.0f)
-        }
-        playRandomOink()
-        bouncePig()
-        showBow()
-        spawnParticles(listOf("⭐", "🎈", "💖"))
+        play(CorralView.Sfx.POP, 0f, 1f)
+        handler.postDelayed({ play(CorralView.Sfx.HAPPY, 0f, 0.9f) }, 180)
+        corral.celebrate()
         statusText.text = "¡PUM! ¡Globo $colorName!"
         updateStats()
-        balloon.animate()
-            .scaleX(0.05f)
-            .scaleY(0.05f)
-            .setDuration(130)
-            .withEndAction {
-                balloon.visibility = View.INVISIBLE
-                balloon.postDelayed({
-                    balloon.tag = false
-                    balloon.visibility = View.VISIBLE
-                    balloon.animate().scaleX(1f).scaleY(1f).setDuration(250).start()
-                }, 1800)
-            }
-            .start()
+        balloon.animate().scaleX(0.05f).scaleY(0.05f).setDuration(130).withEndAction {
+            balloon.visibility = View.INVISIBLE
+            balloon.postDelayed({
+                balloon.tag = false
+                balloon.visibility = View.VISIBLE
+                balloon.animate().scaleX(1f).scaleY(1f).setDuration(250).start()
+            }, 1800)
+        }.start()
     }
 
-    private fun showBow() {
-        if (bowImage.visibility != View.VISIBLE) {
-            bowImage.visibility = View.VISIBLE
-            bowImage.scaleX = 0f
-            bowImage.scaleY = 0f
-            bowImage.animate().scaleX(1f).scaleY(1f).setDuration(350).start()
+    private fun startBalloonBob(view: View, period: Long) {
+        val up = Runnable {
+            if (!isFinishing) {
+                view.animate().translationY(if (view.translationY < -5f) 0f else -10f).setDuration(period).start()
+            }
         }
+        val loop = object : Runnable {
+            override fun run() {
+                up.run()
+                handler.postDelayed(this, period)
+            }
+        }
+        handler.postDelayed(loop, period)
+    }
+
+    // ---------- Sonido ----------
+
+    private fun initSounds() {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        soundPool = SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build()
+        fun load(vararg ids: Int) = ids.map { soundPool.load(this, it, 1) }
+        sounds[CorralView.Sfx.OINK] = load(R.raw.oink_1, R.raw.oink_2, R.raw.oink_3)
+        sounds[CorralView.Sfx.SNORT] = load(R.raw.snort)
+        sounds[CorralView.Sfx.SQUEAL] = load(R.raw.squeal)
+        sounds[CorralView.Sfx.MUNCH] = load(R.raw.munch)
+        sounds[CorralView.Sfx.SPLASH] = load(R.raw.splash)
+        sounds[CorralView.Sfx.HAPPY] = load(R.raw.happy)
+        sounds[CorralView.Sfx.POP] = load(R.raw.pop)
+        sounds[CorralView.Sfx.DRINK] = load(R.raw.drink)
+    }
+
+    /** pan en [-1, 1]: el sonido sale por el lado del corral donde esta el cerdito. */
+    private fun play(sfx: CorralView.Sfx, pan: Float, volume: Float) {
+        val id = sounds[sfx]?.randomOrNull() ?: return
+        if (id == 0) return
+        val left = volume * (1f - pan.coerceAtLeast(0f))
+        val right = volume * (1f + pan.coerceAtMost(0f))
+        val rate = if (sfx == CorralView.Sfx.OINK || sfx == CorralView.Sfx.SNORT) 0.92f + Random.nextFloat() * 0.2f else 1f
+        soundPool.play(id, left, right, 1, 0, rate)
     }
 
     private fun addStar() {
@@ -255,79 +228,12 @@ class MainActivity : Activity() {
         starsText.text = "⭐ $stars"
     }
 
-    private fun bouncePig() {
-        pigImage.animate()
-            .scaleX(1.15f)
-            .scaleY(1.15f)
-            .setDuration(110)
-            .withEndAction {
-                pigImage.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
-            }
-            .start()
-    }
-
-    private fun spinPig() {
-        val current = pigImage.rotation
-        ObjectAnimator.ofFloat(pigImage, View.ROTATION, current, current + 360f)
-            .apply { duration = 650 }
-            .start()
-        bouncePig()
-    }
-
-    private fun spawnParticles(emojis: List<String>, count: Int = 7) {
-        repeat(count) {
-            val particle = TextView(this).apply {
-                text = emojis.random()
-                textSize = Random.nextInt(22, 37).toFloat()
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER
-                )
-            }
-            effectLayer.addView(particle)
-            particle.translationX = dp(Random.nextInt(-30, 31).toFloat())
-            particle.translationY = dp(Random.nextInt(-20, 21).toFloat())
-            particle.animate()
-                .translationX(dp(Random.nextInt(-110, 111).toFloat()))
-                .translationY(dp(Random.nextInt(-150, -39).toFloat()))
-                .rotation(Random.nextFloat() * 80f - 40f)
-                .alpha(0f)
-                .setDuration(Random.nextLong(750, 1150))
-                .withEndAction { effectLayer.removeView(particle) }
-                .start()
-        }
-    }
-
-    private fun flyFood(emoji: String) {
-        val food = TextView(this).apply {
-            text = emoji
-            textSize = 40f
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            ).apply { bottomMargin = dp(8f).toInt() }
-        }
-        effectLayer.addView(food)
-        food.animate()
-            .translationY(-dp(150f))
-            .scaleX(0.6f)
-            .scaleY(0.6f)
-            .alpha(0f)
-            .setDuration(650)
-            .withEndAction { effectLayer.removeView(food) }
-            .start()
-    }
-
-    private fun dp(value: Float): Float = value * resources.displayMetrics.density
-
     companion object {
+        private val FOOD_VALUES = intArrayOf(20, 15, 25)
         private const val KEY_OINKS = "oinks"
         private const val KEY_COMIDAS = "comidas"
         private const val KEY_JUEGOS = "juegos"
         private const val KEY_STARS = "stars"
         private const val KEY_BELLY = "belly"
-        private const val KEY_BOW = "bow"
     }
 }

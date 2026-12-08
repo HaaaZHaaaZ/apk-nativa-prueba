@@ -3,7 +3,8 @@
     <string name="app_name">Cerdito Juguetón</string>
     <string name="title">Cerdito Juguetón</string>
     <string name="subtitle">Tócame y haré ruiditos de cerdito</string>
-    <string name="pig_description">Cerdito juguetón. Toca el cerdito para que haga oink.</string>
+    <string name="pig_description">Corral del cerdito visto desde arriba. Toca el cerdito para que haga oink o toca el suelo para que vaya hasta ahí.</string>
+    <string name="corral_hint">Toca al cerdito · toca el suelo para llevarlo · arrastra para girar el corral</string>
     <string name="status_ready">¡Hola! ¡Tócame! 🐷</string>
     <string name="feed_button">Dame de comer</string>
     <string name="feed_apple">🍎 Manzana</string>

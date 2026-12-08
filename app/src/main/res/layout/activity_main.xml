@@ -10,7 +10,7 @@
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -37,36 +37,21 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <FrameLayout
-            android:id="@+id/pigContainer"
+        <com.brayan.cerditojugueton.CorralView
+            android:id="@+id/corral"
             android:layout_width="match_parent"
-            android:layout_height="250dp"
-            android:layout_marginTop="8dp">
+            android:layout_height="380dp"
+            android:layout_marginTop="8dp"
+            android:contentDescription="@string/pig_description" />
 
-            <ImageView
-                android:id="@+id/pigImage"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="@string/pig_description"
-                android:src="@drawable/pig_vector" />
-
-            <ImageView
-                android:id="@+id/bowImage"
-                android:layout_width="84dp"
-                android:layout_height="44dp"
-                android:layout_gravity="top|end"
-                android:layout_marginTop="22dp"
-                android:layout_marginEnd="38dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/pig_bow"
-                android:visibility="gone" />
-
-            <FrameLayout
-                android:id="@+id/effectLayer"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:descendantFocusability="blocksDescendants" />
-        </FrameLayout>
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:text="@string/corral_hint"
+            android:textColor="#8D6E63"
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/statusText"

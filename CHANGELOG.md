@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 - 2026-12-08
+
+- Nueva vista: corral en 3D desde arriba (`CorralView`, perspectiva y orden de profundidad propios con `Canvas`), con camara que se gira arrastrando.
+- La cerdita camina por el corral con patas, orejas, rabito en espiral, parpadeo y sombra; pasea sola, se mancha en el charco de barro y se lava en el bebedero.
+- Tocar el suelo la lleva hasta ahi; la comida cae dentro del corral y la cerdita va a comersela.
+- Sonidos rehechos por sintesis fuente-filtro: 3 oinks, resoplido, chillido, alegria, bocados, chapoteo, sorbos y globo; con paneo estereo segun donde este la cerdita.
+- La pancita se vacia poco a poco y avisa cuando tiene hambre.
+- Se quitan los dibujos planos antiguos (`pig_vector`, `pig_bow`).
+
 ## 0.2.1 - 2026-12-07
 
 - Correccion de compilacion: el margen inferior del emoji de comida en vuelo era Float y la API espera Int (`.toInt()`).
