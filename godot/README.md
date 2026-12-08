@@ -1,4 +1,4 @@
-# Cerdito Juguetón 3D (Godot)
+# Cerdito Juguetón APK Infantil 3D (Godot)
 
 Versión 3D de la app, hecha con [Godot](https://godotengine.org) 4.7.2 (motor libre, MIT) y el renderizador **GL Compatibility** (OpenGL ES 3), para que funcione también en móviles modestos.
 
@@ -19,7 +19,7 @@ En GitHub Actions: workflow `Godot Android` (rama `godot-3d`), sin Gradle; usa l
 En local (sin GPU):
 ```bash
 godot --headless --path godot --import
-godot --headless --path godot --export-debug "Android" build/cerdito-jugueton-3d.apk
+godot --headless --path godot --export-debug "Android" build/cerdito-jugueton-apk-infantil.apk
 ```
 
 Herramientas de prueba (argumentos tras `--`): `--demo` y `--closeup` (escena fija para capturas con `--shot=ruta.png`), `--selftest` (toca, alimenta, gira y explota un globo y muestra el resultado) e `--icon` / `--icon-fg` (genera los iconos).
