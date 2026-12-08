@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-08
+
+- Pantalla completa inmersiva: el corral ocupa toda la pantalla; estrellas, pancita y mensajes arriba y globos + botones redondos grandes (manzana, zanahoria, maiz, vueltas) flotando abajo. Respeta la muesca de la camara.
+- La camara se encaja sola al tamaño de pantalla; en vertical el corral se pone a lo largo.
+- Sonidos rehechos en estilo tierno de cerdito bebe (agudos, cortos y suaves): los anteriores eran graves y asperos y daban miedo.
+
 ## 0.3.0 - 2026-12-08
 
 - Nueva vista: corral en 3D desde arriba (`CorralView`, perspectiva y orden de profundidad propios con `Canvas`), con camara que se gira arrastrando.

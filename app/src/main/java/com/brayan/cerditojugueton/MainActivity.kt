@@ -3,11 +3,13 @@ package com.brayan.cerditojugueton
 import android.app.Activity
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
-import android.widget.Button
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.ProgressBar
 import android.widget.TextView
 import kotlin.random.Random
@@ -51,6 +53,8 @@ class MainActivity : Activity(), CorralView.Listener {
         starsText = findViewById(R.id.starsText)
         bellyProgress = findViewById(R.id.bellyProgress)
         corral.listener = this
+        enterFullscreen()
+        keepClearOfNotch(findViewById(R.id.topBar))
 
         initSounds()
 
@@ -64,9 +68,9 @@ class MainActivity : Activity(), CorralView.Listener {
         }
         updateStats()
 
-        findViewById<Button>(R.id.feedAppleButton).setOnClickListener { throwFood("🍎", 0) }
-        findViewById<Button>(R.id.feedCarrotButton).setOnClickListener { throwFood("🥕", 1) }
-        findViewById<Button>(R.id.feedCornButton).setOnClickListener { throwFood("🌽", 2) }
+        findViewById<View>(R.id.feedAppleButton).setOnClickListener { throwFood("🍎", 0) }
+        findViewById<View>(R.id.feedCarrotButton).setOnClickListener { throwFood("🥕", 1) }
+        findViewById<View>(R.id.feedCornButton).setOnClickListener { throwFood("🌽", 2) }
 
         listOf(
             findViewById<TextView>(R.id.balloonPink) to "rosa",
@@ -78,7 +82,7 @@ class MainActivity : Activity(), CorralView.Listener {
             startBalloonBob(view, 650L + index * 130L)
         }
 
-        findViewById<Button>(R.id.playButton).setOnClickListener {
+        findViewById<View>(R.id.playButton).setOnClickListener {
             juegos++
             addStar()
             play(CorralView.Sfx.SQUEAL, 0f, 0.95f)
@@ -92,6 +96,41 @@ class MainActivity : Activity(), CorralView.Listener {
         super.onResume()
         corral.resume()
         handler.postDelayed(hungerTick, 5000)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enterFullscreen()
+    }
+
+    /** Pantalla completa inmersiva: barras del sistema ocultas (se ven deslizando desde el borde). */
+    private fun enterFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+        }
+    }
+
+    /** Si el movil tiene muesca/camara en pantalla, baja la barra de arriba para que no quede tapada. */
+    private fun keepClearOfNotch(topBar: View) {
+        val pad = topBar.paddingTop
+        topBar.setOnApplyWindowInsetsListener { v, insets ->
+            val cut = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) insets.displayCutout?.safeInsetTop ?: 0 else 0
+            v.setPadding(v.paddingLeft, pad + cut, v.paddingRight, v.paddingBottom)
+            insets
+        }
     }
 
     override fun onPause() {

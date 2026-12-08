@@ -213,6 +213,7 @@ class CorralView @JvmOverloads constructor(
 
     fun restoreState(state: Bundle) {
         yaw = state.getFloat("c_yaw", yaw)
+        cameraRestored = true
         pitch = state.getFloat("c_pitch", pitch)
         pigX = state.getFloat("c_x", 0f)
         pigZ = state.getFloat("c_z", 0f)
@@ -534,11 +535,35 @@ class CorralView @JvmOverloads constructor(
     // Camara y proyeccion
     // =====================================================================
 
+    private var cameraRestored = false
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        focal = min(w * 1.28f, h * 1.85f)
-        cx = w / 2f
-        cy = h * 0.47f
+        if (w == 0 || h == 0) return
+        // En vertical el lado largo del corral va de arriba a abajo para aprovechar la pantalla
+        if (!cameraRestored) yaw = if (h > w) 1.82f else 0.35f
+        // Encajar el corral (con la valla) en el hueco libre entre la barra de arriba y la de abajo
+        val dpx = resources.displayMetrics.density
+        val topReserve = 150f * dpx
+        val bottomReserve = 190f * dpx
+        val availH = max(h - topReserve - bottomReserve, h * 0.45f)
+        focal = 1f
+        cx = 0f
+        cy = 0f
+        updateCamera()
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (x in floatArrayOf(-HX - 0.1f, HX + 0.1f)) for (z in floatArrayOf(-HZ - 0.1f, HZ + 0.1f)) for (y in floatArrayOf(0f, 1f)) {
+            project(x, y, z)
+            minX = min(minX, px); maxX = max(maxX, px)
+            minY = min(minY, py); maxY = max(maxY, py)
+        }
+        focal = min(w * 0.94f / (maxX - minX), availH / (maxY - minY))
+        cx = w / 2f - focal * (minX + maxX) / 2f
+        val centerY = topReserve + availH / 2f
+        cy = centerY - focal * (minY + maxY) / 2f
     }
 
     private fun updateCamera() {
