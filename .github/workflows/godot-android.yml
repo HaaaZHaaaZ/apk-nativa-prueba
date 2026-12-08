@@ -1,0 +1,104 @@
+name: Godot Android
+
+# Version 3D (carpeta godot/). Solo corre en la rama godot-3d o a mano.
+# Runner estandar ubuntu-latest en repo publico: 0 minutos de cuota, 0 cargos.
+on:
+  workflow_dispatch:
+  push:
+    branches: [godot-3d]
+    paths:
+      - "godot/**"
+      - ".github/workflows/godot-android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: godot-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  export:
+    name: Export APK (Godot)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools build-tools;36.0.0"
+
+      - name: Cache Godot + export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-cache
+          key: godot-${{ env.GODOT_VERSION }}-stable
+
+      - name: Download Godot + export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-cache && cd ~/godot-cache
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSfL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -sSfL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q godot.zip && rm godot.zip
+          # solo nos quedamos con las plantillas de Android (la cache ocupa menos)
+          unzip -q templates.tpz 'templates/android_*' 'templates/version.txt' && rm templates.tpz
+
+      - name: Install Godot, templates and editor settings
+        run: |
+          GODOT=~/godot-cache/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          chmod +x "$GODOT" && echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
+          cp -r ~/godot-cache/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          for f in editor_settings-4.tres editor_settings-4.7.tres; do
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' \
+              "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/$f
+          done
+
+      - name: Debug keystore (temporal, no se guarda)
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Import + export APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p godot/build
+          "$GODOT" --headless --path godot --import || true
+          "$GODOT" --headless --path godot --export-debug "Android" build/cerdito-jugueton-3d.apk 2>&1 | grep -v '^ADDING' | tail -40
+          test -f godot/build/cerdito-jugueton-3d.apk
+
+      - name: Verify APK
+        run: |
+          APK=godot/build/cerdito-jugueton-3d.apk
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          ls -lh "$APK"; sha256sum "$APK"
+          "$BT/aapt2" dump badging "$APK" | head -6
+          "$BT/apksigner" verify --verbose "$APK" | head -4
+          { echo "## APK 3D"; sha256sum "$APK"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cerdito-jugueton-3d-${{ github.sha }}
+          path: godot/build/cerdito-jugueton-3d.apk
+          if-no-files-found: error
+          retention-days: 7

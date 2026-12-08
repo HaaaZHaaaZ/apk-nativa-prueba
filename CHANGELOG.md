@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 (Godot 3D, rama godot-3d) - 2026-12-08
+
+- Nueva version 3D en `godot/` con Godot 4.7.2: corral con luces y sombras reales, cerdita 3D animada, comida 3D, corazones 3D, granero, arboles y mariposa.
+- Camara orbital con arrastre y zoom con pellizco; sonido posicional 3D.
+- Icono nuevo renderizado de la cerdita 3D.
+- Workflow `Godot Android` que exporta el APK en GitHub Actions (gratis en repo publico).
+
 ## 0.4.0 - 2026-12-08
 
 - Pantalla completa inmersiva: el corral ocupa toda la pantalla; estrellas, pancita y mensajes arriba y globos + botones redondos grandes (manzana, zanahoria, maiz, vueltas) flotando abajo. Respeta la muesca de la camara.

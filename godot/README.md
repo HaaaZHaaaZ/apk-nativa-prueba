@@ -1,0 +1,25 @@
+# Cerdito Juguetón 3D (Godot)
+
+Versión 3D de la app, hecha con [Godot](https://godotengine.org) 4.7.2 (motor libre, MIT) y el renderizador **GL Compatibility** (OpenGL ES 3), para que funcione también en móviles modestos.
+
+## Qué tiene
+
+- Corral 3D con luz de sol y **sombras reales**, cielo, árboles, flores, arbustos, fardos de paja, granero, mariposa, charco de barro con burbujas y bebedero con agua.
+- **Cerdita 3D** modelada con piezas (sin modelos de terceros): cuerpo, barriguita, cabeza, hocico, ojos con brillo, mofletes, orejas caídas que aletean, patitas que caminan y rabito en espiral. Respira, parpadea, olisquea y baja la cabeza para beber.
+- La misma IA que la versión Kotlin: pasea, corre a la comida, se mancha en el barro y se lava en el bebedero.
+- La comida (manzana, zanahoria, mazorca) es 3D, cae y rebota.
+- Toques: en la cerdita → salta y suelta corazones 3D; en el suelo → va hasta ahí. Arrastrar → girar la cámara; pellizcar → zoom.
+- Sonidos tiernos (los mismos WAV de `tools/generate_sounds.py`) **posicionales en 3D**.
+- Pantalla completa inmersiva y vertical; botones grandes con emoji.
+
+## Compilar
+
+En GitHub Actions: workflow `Godot Android` (rama `godot-3d`), sin Gradle; usa la plantilla oficial de Godot y firma con una clave debug temporal.
+
+En local (sin GPU):
+```bash
+godot --headless --path godot --import
+godot --headless --path godot --export-debug "Android" build/cerdito-jugueton-3d.apk
+```
+
+Herramientas de prueba (argumentos tras `--`): `--demo` y `--closeup` (escena fija para capturas con `--shot=ruta.png`), `--selftest` (toca, alimenta, gira y explota un globo y muestra el resultado) e `--icon` / `--icon-fg` (genera los iconos).
