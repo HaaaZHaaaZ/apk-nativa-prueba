@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 (Godot 3D, rama godot-3d) - 2026-12-08
+
+- **Día y noche**: ciclo de 4 minutos con amanecer y atardecer anaranjados, luna, estrellas, luciérnagas y farolillo en la casita. Botón ☀️/🌙 para cambiar al momento.
+- **La casita tiene puerta**: los cerditos entran y salen por ella (rutas por la puerta), la visitan de día y de noche duermen dentro cada uno en su sitio; el tejado se vuelve transparente para verlos. Por la mañana salen.
+- **Tobogán**: escalera, plataforma y rampa; lo usan la mamá, los bebés, las ovejitas y los pollitos («¡Uiii!»).
+- **Más animales**: 2 ovejitas dentro del corral y vaca y caballo en el prado (modelos 3D animados CC0 de Quaternius), 4 pollitos que corretean, picotean, siguen al líder y duermen en su nido. Sonidos CC0 de animales bebé.
+- **Más animaciones**: mimitos de los bebés con mamá, visitas a la casita, inclinación al subir y bajar el tobogán, sacudidas, siestas y despertares.
+- **Pelota arreglada**: el bebedero y la casita van pegados a la valla (ya no queda hueco detrás) y si la pelota se queda atascada rueda sola hacia el centro.
+- Créditos de recursos libres en `godot/CREDITS.md`.
+
 ## 1.1.0 (Godot 3D, rama godot-3d) - 2026-12-08
 
 - Corral mucho mas grande (12 x 9), con casita de madera con paja dentro, charco de barro mas grande y bebedero nuevo.

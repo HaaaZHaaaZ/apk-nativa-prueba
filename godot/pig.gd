@@ -20,7 +20,12 @@ var speed := 0.0
 var target := Vector3.ZERO
 var has_target := false
 var target_speed := 1.2
-var target_kind := ""     # "", "food", "drink", "mud", "mom", "play", "ball"
+var target_kind := ""     # "", "food", "drink", "mud", "mom", "play", "ball", "bed", "slide", "hut"
+var dest := Vector3.ZERO  # destino final (target es el siguiente punto del camino)
+var path: Array = []      # puntos intermedios (p. ej. la puerta de la casita)
+var bed := Vector3.ZERO   # sitio para dormir dentro de la casita
+var slide_t := 0.0
+var slide_tilt := 0.0
 var play_buddy: Node3D = null
 var idle_timer := 1.5
 var walk_phase := 0.0
@@ -221,6 +226,9 @@ func jump(v := 3.4) -> void:
 
 
 func spin() -> void:
+	if action == "slide":
+		happy = 1.5
+		return
 	if action == "sleep":
 		_wake()
 	action = ""
@@ -229,6 +237,9 @@ func spin() -> void:
 
 
 func celebrate() -> void:
+	if action == "slide":
+		happy = 1.5
+		return
 	if action == "sleep":
 		_wake()
 	if not is_baby and not bow.visible:
@@ -241,6 +252,9 @@ func celebrate() -> void:
 
 ## Reacción al tocarlo: varía para que no aburra.
 func poke() -> void:
+	if action == "slide":
+		happy = 1.5
+		return
 	happy = 1.6
 	if action == "sleep":
 		_wake()
@@ -272,8 +286,12 @@ func _wake() -> void:
 func go_to(p: Vector3, spd := 2.0, kind := "") -> void:
 	if action == "sleep":
 		_wake()
+	if action == "slide":
+		return
 	action = ""
-	target = Vector3(clampf(p.x, -main.HX + 0.8, main.HX - 0.8), 0, clampf(p.z, -main.HZ + 0.8, main.HZ - 0.8))
+	dest = Vector3(clampf(p.x, -main.HX + 0.75, main.HX - 0.75), 0, clampf(p.z, -main.HZ + 0.75, main.HZ - 0.75))
+	path = main.route(position, dest)
+	target = path.pop_front()
 	target_speed = spd
 	target_kind = kind
 	has_target = true
@@ -312,16 +330,12 @@ func _think(dt: float) -> void:
 	var food = null
 	if action != "sleep":
 		food = main.nearest_landed_food(position)
-	if food != null and action != "eat":
+	if food != null and action != "eat" and action != "slide":
 		var fp := Vector3(food.position.x, 0, food.position.z)
-		if target_kind != "food" or target.distance_to(fp) > 0.01:
+		if target_kind != "food" or dest.distance_to(fp) > 0.01:
 			if target_kind != "food":
 				say("oink", 0.8)
-			action = ""
-			target = fp
-			has_target = true
-			target_kind = "food"
-			target_speed = 2.4
+			go_to(fp, 2.4, "food")
 
 	# acciones en el sitio
 	if action != "":
@@ -329,13 +343,14 @@ func _think(dt: float) -> void:
 		_action_tick(dt)
 		if action_timer <= 0.0:
 			_action_end()
-		_keep_inside()
+		if action != "slide":
+			_keep_inside()
 		return
 
 	if has_target:
-		if target_kind == "play" and is_instance_valid(play_buddy):
+		if path.is_empty() and target_kind == "play" and is_instance_valid(play_buddy):
 			target = Vector3(play_buddy.position.x, 0, play_buddy.position.z)
-		elif target_kind == "ball":
+		elif path.is_empty() and target_kind == "ball":
 			target = Vector3(main.ball.position.x, 0, main.ball.position.z)
 		var d := target - Vector3(position.x, 0, position.z)
 		var dist := d.length()
@@ -344,12 +359,19 @@ func _think(dt: float) -> void:
 		if spin_left <= 0.0:
 			heading += clampf(diff, -5.0 * dt, 5.0 * dt)
 		var arrive := 0.15
-		match target_kind:
-			"food": arrive = 0.95 * scale.x / 1.2
-			"play": arrive = 0.9
-			"ball": arrive = 0.55
-			"mom": arrive = 1.3
-		if dist < arrive:
+		if not path.is_empty():
+			arrive = 0.35
+		else:
+			match target_kind:
+				"food": arrive = 0.95 * scale.x / 1.2
+				"nuzzle": arrive = 1.1
+				"play": arrive = 0.9
+				"ball": arrive = 0.55
+				"mom": arrive = 1.3
+				"slide": arrive = 0.25
+		if dist < arrive and not path.is_empty():
+			target = path.pop_front()
+		elif dist < arrive:
 			_arrived(food)
 		else:
 			var goal := minf(target_speed * speed_mult, dist * 2.5 + 0.4) if absf(diff) < 1.1 else 0.25
@@ -395,6 +417,27 @@ func _arrived(food) -> void:
 			idle_timer = randf_range(0.2, 1.0)
 		"ball":
 			idle_timer = randf_range(0.3, 1.2)
+		"bed":
+			start_action("sleep", 9999.0)
+			heading = randf() * TAU
+		"slide":
+			if main.slide_free():
+				main.slide_take(self)
+				start_action("slide", 99.0)
+				slide_t = 0.0
+			else:
+				idle_timer = 0.8
+		"hut":
+			start_action("sniff", randf_range(1.5, 3.0))
+			message.emit("¡Visitando la casita! 🏠" if not is_baby else "¡El bebé se mete en la casita! 🏠")
+		"nuzzle":
+			if mom != null and not mom.sleeping():
+				happy = 2.0
+				mom.happy = 2.0
+				jump(2.0)
+				say("happy", 0.6)
+				main.burst(position + Vector3(0, 1.0, 0), 3)
+			idle_timer = randf_range(0.5, 1.5)
 		_:
 			if is_baby and mom != null and mom.sleeping():
 				start_action("sleep", randf_range(6.0, 9.0))
@@ -418,6 +461,16 @@ func _arrived(food) -> void:
 
 func _choose_next() -> void:
 	var r := randf()
+	if main.is_night():
+		go_to(bed, 1.3, "bed")
+		return
+	if r < 0.1 and main.slide_free():
+		go_to(main.SLIDE_FOOT, 1.8, "slide")
+		return
+	if r < 0.15:
+		go_to(main.HUT_SPOTS.pick_random(), 1.3, "hut")
+		return
+	r = randf()
 	if is_baby:
 		var far_from_mom: bool = mom != null and position.distance_to(mom.position) > 4.0
 		if mom != null and (far_from_mom or mom.sleeping()):
@@ -438,6 +491,9 @@ func _choose_next() -> void:
 			return
 		if r < 0.65:
 			go_to(main.MUD + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.4, 0.4)), 1.8, "mud")
+			return
+		if mom != null and r < 0.75:
+			go_to(mom.position, 2.0, "nuzzle")
 			return
 		if mom != null:
 			var near := mom.position + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
@@ -475,7 +531,29 @@ func _action_tick(dt: float) -> void:
 	match action:
 		"roll":
 			muddy = minf(1.0, muddy + dt * 0.6)
+		"slide":
+			slide_t += dt
+			var pose: Array = main.slide_pose(slide_t)
+			position = pose[0]
+			heading = pose[1]
+			match pose[2]:
+				"climb": slide_tilt = -0.9
+				"top": slide_tilt = 0.0
+				"slide":
+					slide_tilt = 0.5
+					if happy <= 0.0:
+						happy = 2.0
+						say("squeal", 0.9)
+						message.emit("¡Uiiii, por el tobogán! 🛝" if not is_baby else "¡El bebé baja por el tobogán! 🛝")
+				"hop": slide_tilt = 0.0
+				"done":
+					slide_tilt = 0.0
+					position.y = 0.0
+					main.slide_release(self)
+					action_timer = 0.0
 		"sleep":
+			if action_timer > 9000.0 and not main.is_night():
+				action_timer = 0.0
 			zzz_timer -= dt
 			if zzz_timer <= 0.0:
 				zzz_timer = 1.1
@@ -499,7 +577,10 @@ func _action_end() -> void:
 			return
 		"sleep":
 			say("snort", 0.5)
-			idle_timer = 0.5
+			idle_timer = randf_range(0.3, 2.0)
+		"slide":
+			idle_timer = 0.4
+			jump(2.4)
 		_:
 			idle_timer = randf_range(0.4, 1.8)
 
@@ -559,6 +640,7 @@ func _animate(dt: float) -> void:
 	var body := body_node()
 	body.rotation.z = roll + sin(walk_phase) * 0.05 * moving
 	body.rotation.x = -sit_k * 0.45
+	body_pivot.rotation.x = lerpf(body_pivot.rotation.x, slide_tilt, minf(1.0, dt * 10.0))
 	body_pivot.position.z = -sit_k * 0.1
 	if action == "shake":
 		body.rotation.z = sin(t * 45.0) * 0.35

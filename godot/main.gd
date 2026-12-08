@@ -6,10 +6,21 @@ const HX := 6.0
 const HZ := 4.5
 const MUD := Vector3(-3.0, 0, 1.6)
 const MUD_R := Vector2(1.9, 1.35)
-const TROUGH := Vector3(4.0, 0, 3.4)
+# bebedero pegado a la valla del fondo: la pelota ya no se queda atascada detrás
+const TROUGH := Vector3(3.6, 0, 4.14)
 const TROUGH_HALF := Vector2(1.0, 0.32)
-const HUT := Vector3(-4.3, 0, -3.0)
-const HUT_HALF := Vector2(1.1, 0.85)
+# casita en la esquina (-X, -Z), pegada a la valla, puerta al frente (+Z)
+const HUT_MIN := Vector2(-6.0, -4.5)
+const HUT_MAX := Vector2(-2.8, -2.1)
+const DOOR_X := Vector2(-5.3, -3.5)
+const DOOR_OUT := Vector3(-4.4, 0, -1.25)
+const DOOR_IN := Vector3(-4.4, 0, -2.95)
+const HUT_SPOTS := [Vector3(-4.6, 0, -3.6), Vector3(-5.2, 0, -3.1), Vector3(-3.7, 0, -3.1), Vector3(-4.0, 0, -3.8)]
+# tobogán: escalera en x≈0.6, rampa hacia +X
+const SLIDE_FOOT := Vector3(-0.35, 0, -2.6)
+const SLIDE_Z := -2.6
+const NEST := Vector3(-2.0, 0, -3.85)
+const DAY_LENGTH := 240.0   # segundos que dura un día entero (día + noche)
 const FOOD_VALUES := [20, 15, 25]
 const FOOD_NAMES := ["manzana", "zanahoria", "maíz"]
 const FOOD_EMOJI := ["🍎", "🥕", "🌽"]
@@ -19,7 +30,35 @@ var babies: Array[Node3D] = []  # cerditos bebé
 var pigs: Array[Node3D] = []    # todos
 var ball: Node3D
 var ball_vel := Vector3.ZERO
-var obstacles := [[TROUGH, TROUGH_HALF], [HUT, HUT_HALF]]
+var obstacles := [
+	[TROUGH, TROUGH_HALF],
+	[Vector3(HUT_MAX.x, 0, (HUT_MIN.y + HUT_MAX.y) / 2), Vector2(0.08, (HUT_MAX.y - HUT_MIN.y) / 2)],   # pared derecha
+	[Vector3((HUT_MIN.x + DOOR_X.x) / 2, 0, HUT_MAX.y), Vector2((DOOR_X.x - HUT_MIN.x) / 2, 0.08)],      # frente izq.
+	[Vector3((DOOR_X.y + HUT_MAX.x) / 2, 0, HUT_MAX.y), Vector2((HUT_MAX.x - DOOR_X.y) / 2, 0.08)],      # frente der.
+	[Vector3(2.55, 0, SLIDE_Z), Vector2(1.95, 0.5)],                                                     # tobogán
+]
+var critters: Array[Node3D] = []   # todos los animales del corral (empujan la pelota)
+var farm: Array[Node3D] = []       # vaca y caballo (fuera del corral)
+var chicks: Array[Node3D] = []
+var slide_user: Node3D = null
+var ball_idle := 0.0
+# día y noche
+var day_t := 0.3            # 0 amanecer, 0.25 mediodía, 0.5 atardecer, 0.75 medianoche
+var day_speed := 1.0 / DAY_LENGTH
+var day_jump := -1.0        # destino al pulsar el botón sol/luna
+var was_night := false
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
+var sun: DirectionalLight3D
+var moon: DirectionalLight3D
+var hut_lamp: OmniLight3D
+var lamp_mat: StandardMaterial3D
+var roof_mat: StandardMaterial3D
+var stars_mm: MultiMeshInstance3D
+var star_mat: StandardMaterial3D
+var fireflies: Array[Node3D] = []
+var firefly_mat: StandardMaterial3D
+var daynight_btn: Button
 var camera: Camera3D
 var cam_target := Vector3(0, 0.4, 0)
 var yaw := PI / 2 + 0.3
@@ -66,6 +105,9 @@ var shot_path := ""
 var shot_frames := 0
 var demo := false
 var closeup := false
+var walktest := false
+var look_at_point := Vector3.INF
+var look_dist := 6.0
 
 
 func _ready() -> void:
@@ -77,6 +119,15 @@ func _ready() -> void:
 			demo = true
 		elif a == "--selftest":
 			_selftest.call_deferred()
+		elif a.begins_with("--look="):
+			var v := a.substr(7).split(",")
+			look_at_point = Vector3(float(v[0]), 0.5, float(v[1]))
+			look_dist = float(v[2])
+			demo = true
+		elif a == "--walktest":
+			walktest = true
+		elif a.begins_with("--time="):
+			day_t = float(a.substr(7))
 		elif a == "--closeup":
 			demo = true
 			closeup = true
@@ -91,14 +142,31 @@ func _ready() -> void:
 	_build_decor()
 	_build_butterfly()
 	_build_hut()
+	_build_slide()
+	_build_nest()
 	_build_ball()
+	_build_night_sky()
 	pig = _new_pig(false, 0)
 	pig.position = Vector3(0.5, 0, -0.5)
+	pig.bed = HUT_SPOTS[0]
 	for i in 3:
 		var b := _new_pig(true, i)
 		b.mom = pig
+		b.bed = HUT_SPOTS[i + 1]
 		b.position = pig.position + Vector3(randf_range(-2.0, 2.0), 0, randf_range(-2.0, 2.0))
 		babies.append(b)
+	_spawn_animals()
+	if walktest:
+		for c in critters:
+			if "kind" in c:
+				c.position = Vector3(0, 0, -1.5)
+				c.heading = 0.0
+				c.idle_timer = 99.0
+				c.go_to(Vector3(0, 0, 3.5), 0.8)
+				break
+		look_at_point = Vector3(0, 0.5, 0)
+		look_dist = 5.0
+		yaw = PI / 2
 	_build_camera()
 	_build_ui()
 	_update_ui()
@@ -129,7 +197,51 @@ func _new_pig(baby: bool, variant: int) -> Node3D:
 	add_child(p)
 	p.message.connect(_say)
 	pigs.append(p)
+	critters.append(p)
 	return p
+
+
+func _spawn_animals() -> void:
+	var anim_script := preload("res://animal.gd")
+	# dos ovejitas dentro del corral (también usan el tobogán)
+	for i in 2:
+		var a: Node3D = anim_script.new()
+		a.main = self
+		a.kind = "sheep"
+		a.sound = "baa"
+		a.target_height = 1.3 if i == 0 else 0.95
+		a.voice_pitch = 1.0 if i == 0 else 1.3
+		a.radius = 0.6 if i == 0 else 0.45
+		a.can_slide = true
+		a.region = Rect2(-HX + 0.8, -HZ + 0.8, HX * 2 - 1.6, HZ * 2 - 1.6)
+		a.position = Vector3(2.0 + i, 0, 1.0 + i)
+		add_child(a)
+		critters.append(a)
+	# vaca y caballo en el prado de fuera (zona de la izquierda, junto al granero)
+	for k in [["cow", "moo", 1.7, 0.85], ["horse", "whinny", 1.9, 0.9]]:
+		var a: Node3D = anim_script.new()
+		a.main = self
+		a.kind = k[0]
+		a.sound = k[1]
+		a.target_height = k[2]
+		a.voice_pitch = k[3]
+		a.radius = 1.0
+		a.region = Rect2(-16.0, 3.0, 8.0, 6.0)
+		a.position = Vector3(randf_range(-15, -9), 0, randf_range(3.5, 8.5))
+		add_child(a)
+		farm.append(a)
+	# pollitos
+	var chick_script := preload("res://chick.gd")
+	for i in 4:
+		var c: Node3D = chick_script.new()
+		c.main = self
+		c.position = NEST + Vector3(randf_range(-1.0, 1.0), 0, randf_range(0.6, 1.6))
+		c.nest_spot = NEST + Vector3((i - 1.5) * 0.25, 0, (i % 2) * 0.2 - 0.1)
+		add_child(c)
+		if i > 0:
+			c.leader = chicks[0]
+		chicks.append(c)
+		critters.append(c)
 
 
 func _icon_mode(foreground: bool) -> void:
@@ -170,15 +282,30 @@ func _selftest() -> void:
 	await get_tree().create_timer(1.0).timeout
 	_on_spin()
 	_tap(camera.unproject_position(babies[0].global_position + Vector3(0, 0.5, 0)))
-	var balloon: Button = find_children("*", "Button", true, false)[0]
-	balloon.pressed.emit()
+	for bt in find_children("*", "Button", true, false):
+		if bt.text == "★":
+			bt.pressed.emit()
+			break
 	_tap(camera.unproject_position(MUD))
-	await get_tree().create_timer(25.0).timeout
+	await get_tree().create_timer(12.0).timeout
+	_selftest_report("DIA")
+	toggle_day_night()
+	await get_tree().create_timer(22.0).timeout
+	_selftest_report("NOCHE")
+	toggle_day_night()
+	await get_tree().create_timer(16.0).timeout
+	_selftest_report("MAÑANA")
+	get_tree().quit()
+
+
+func _selftest_report(label: String) -> void:
 	var acts := []
 	for p in pigs:
 		acts.append("%s(%.1f,%.1f)%s" % ["bebé" if p.is_baby else "mamá", p.position.x, p.position.z, p.action])
-	print("SELFTEST comidas=%d estrellas=%d juegos=%d oinks=%d barro=%.2f lazo=%s pelota=(%.1f,%.1f) %s" % [comidas, stars, juegos, oinks, pig.muddy, pig.bow.visible, ball.position.x, ball.position.z, acts])
-	get_tree().quit()
+	for c in critters:
+		if not pigs.has(c):
+			acts.append("%s(%.1f,%.1f)%s" % [c.get("kind") if "kind" in c else "pollito", c.position.x, c.position.z, c.action])
+	print("SELFTEST[%s] noche=%s día=%.2f comidas=%d estrellas=%d juegos=%d oinks=%d barro=%.2f lazo=%s pelota=(%.1f,%.1f) tobogán=%s %s" % [label, is_night(), day_t, comidas, stars, juegos, oinks, pig.muddy, pig.bow.visible, ball.position.x, ball.position.z, slide_user, acts])
 
 
 # ===================================================================== sonido
@@ -187,13 +314,15 @@ func _load_sounds() -> void:
 	var names := {
 		"oink": ["oink_1", "oink_2", "oink_3"], "snort": ["snort"], "squeal": ["squeal"],
 		"munch": ["munch"], "splash": ["splash"], "happy": ["happy"], "pop": ["pop"], "drink": ["drink"],
+		"baa": ["cc0/Baa"], "moo": ["cc0/Moo"], "whinny": ["cc0/Whinny"], "peeps": ["cc0/Peeps"], "piglet": ["cc0/Squeal"],
 	}
 	for k in names:
 		var arr: Array = []
 		for n in names[k]:
-			arr.append(load("res://sounds/%s.wav" % n))
+			var ext := "ogg" if n.begins_with("cc0/") else "wav"
+			arr.append(load("res://sounds/%s.%s" % [n, ext]))
 		sfx[k] = arr
-	for i in 8:
+	for i in 10:
 		var p := AudioStreamPlayer3D.new()
 		p.unit_size = 16.0
 		p.max_db = 3.0
@@ -293,14 +422,14 @@ func _cyl(rt: float, rb: float, h: float, segs := 16) -> CylinderMesh:
 
 
 func _build_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat = ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.35, 0.6, 0.95)
 	sky_mat.sky_horizon_color = Color(0.75, 0.88, 1.0)
 	sky_mat.ground_horizon_color = Color(0.6, 0.75, 0.5)
 	sky_mat.ground_bottom_color = Color(0.3, 0.45, 0.25)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -313,7 +442,7 @@ func _build_environment() -> void:
 	we.environment = env
 	add_child(we)
 
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-52), deg_to_rad(-35), 0)
 	sun.light_energy = 0.95
 	sun.light_color = Color(1.0, 0.96, 0.88)
@@ -322,6 +451,12 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 45.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
+	moon = DirectionalLight3D.new()
+	moon.rotation = Vector3(deg_to_rad(-60), deg_to_rad(140), 0)
+	moon.light_color = Color(0.6, 0.7, 1.0)
+	moon.light_energy = 0.0
+	moon.shadow_enabled = false
+	add_child(moon)
 
 
 func _build_ground() -> void:
@@ -448,7 +583,7 @@ func _build_decor() -> void:
 		_add(_cyl(0.42, 0.42, 0.9, 20), hay, p, Vector3(PI / 2, 0, 0))
 	# granero
 	var barn := Node3D.new()
-	barn.position = Vector3(-HX - 4.6, 0, -1.5)
+	barn.position = Vector3(-HX - 5.0, 0, -2.5)
 	barn.rotation.y = PI / 2 + 0.35
 	add_child(barn)
 	var red := _mat(Color(0.75, 0.18, 0.15), 0.8)
@@ -461,31 +596,122 @@ func _build_decor() -> void:
 	_add(_box(0.9, 1.1, 0.06), _mat(Color(0.6, 0.12, 0.1), 0.8), Vector3(0, 0.58, 1.12), Vector3.ZERO, Vector3.ONE, barn)
 
 
-## Casita de madera dentro del corral (techo a dos aguas, abierta por delante).
+## Casita de madera en la esquina del corral, con puerta por la que entran y salen,
+## paja dentro y farolillo que se enciende de noche.
 func _build_hut() -> void:
 	var hut := Node3D.new()
-	hut.position = HUT
 	add_child(hut)
 	var wood := _noise_mat(Color(0.62, 0.4, 0.22), Color(0.75, 0.52, 0.3), 1.5, 0.25, 0.9)
-	var hx := HUT_HALF.x
-	var hz := HUT_HALF.y
-	_add(_box(hx * 2, 1.2, 0.1), wood, Vector3(0, 0.6, -hz), Vector3.ZERO, Vector3.ONE, hut)
-	_add(_box(0.1, 1.2, hz * 2), wood, Vector3(-hx, 0.6, 0), Vector3.ZERO, Vector3.ONE, hut)
-	_add(_box(0.1, 1.2, hz * 2), wood, Vector3(hx, 0.6, 0), Vector3.ZERO, Vector3.ONE, hut)
-	_add(_box(hx * 0.6, 1.2, 0.1), wood, Vector3(-hx * 0.7, 0.6, hz), Vector3.ZERO, Vector3.ONE, hut)
-	_add(_box(hx * 0.6, 1.2, 0.1), wood, Vector3(hx * 0.7, 0.6, hz), Vector3.ZERO, Vector3.ONE, hut)
+	var h := 1.3
+	var cx := (HUT_MIN.x + HUT_MAX.x) / 2
+	var cz := (HUT_MIN.y + HUT_MAX.y) / 2
+	var w := HUT_MAX.x - HUT_MIN.x
+	var d := HUT_MAX.y - HUT_MIN.y
+	_add(_box(w, h, 0.12), wood, Vector3(cx, h / 2, HUT_MIN.y + 0.06), Vector3.ZERO, Vector3.ONE, hut)
+	_add(_box(0.12, h, d), wood, Vector3(HUT_MIN.x + 0.06, h / 2, cz), Vector3.ZERO, Vector3.ONE, hut)
+	_add(_box(0.12, h, d), wood, Vector3(HUT_MAX.x, h / 2, cz), Vector3.ZERO, Vector3.ONE, hut)
+	_add(_box(DOOR_X.x - HUT_MIN.x, h, 0.12), wood, Vector3((HUT_MIN.x + DOOR_X.x) / 2, h / 2, HUT_MAX.y), Vector3.ZERO, Vector3.ONE, hut)
+	_add(_box(HUT_MAX.x - DOOR_X.y, h, 0.12), wood, Vector3((DOOR_X.y + HUT_MAX.x) / 2, h / 2, HUT_MAX.y), Vector3.ZERO, Vector3.ONE, hut)
+	_add(_box(DOOR_X.y - DOOR_X.x + 0.1, 0.25, 0.12), wood, Vector3((DOOR_X.x + DOOR_X.y) / 2, h - 0.12, HUT_MAX.y), Vector3.ZERO, Vector3.ONE, hut)
+	# tejado: se vuelve transparente cuando hay alguien dentro para poder verlos
+	roof_mat = _mat(Color(0.82, 0.3, 0.25), 0.8)
+	roof_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var roof := PrismMesh.new()
-	roof.size = Vector3(hx * 2 + 0.5, 0.8, hz * 2 + 0.5)
-	_add(roof, _mat(Color(0.8, 0.3, 0.25), 0.8), Vector3(0, 1.6, 0), Vector3.ZERO, Vector3.ONE, hut)
-	# paja dentro
-	_add(_cyl(1.0, 1.0, 0.08, 20), _noise_mat(Color(0.95, 0.8, 0.4), Color(1.0, 0.9, 0.55), 2.0, 0.3), Vector3(0, 0.04, 0), Vector3.ZERO, Vector3(hx * 0.9, 1, hz * 0.9), hut)
+	roof.size = Vector3(w + 0.5, 0.9, d + 0.5)
+	var rmi := _add(roof, roof_mat, Vector3(cx, h + 0.45, cz), Vector3.ZERO, Vector3.ONE, hut)
+	rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_add(_box(w - 0.2, 0.06, d - 0.2), _noise_mat(Color(0.95, 0.8, 0.4), Color(1.0, 0.9, 0.55), 2.0, 0.3), Vector3(cx, 0.03, cz), Vector3.ZERO, Vector3.ONE, hut)
 	# cartelito con corazón
-	var sign_mat := _mat(Color(1, 0.95, 0.85), 0.8)
-	_add(_box(0.6, 0.35, 0.05), sign_mat, Vector3(0, 1.5, hz + 0.28), Vector3.ZERO, Vector3.ONE, hut)
-	var h := _heart(Color(1, 0.3, 0.5))
-	h.position = Vector3(0, 1.5, hz + 0.32)
-	h.scale = Vector3.ONE * 0.9
-	hut.add_child(h)
+	_add(_box(0.7, 0.4, 0.05), _mat(Color(1, 0.95, 0.85), 0.8), Vector3(cx, h + 0.15, HUT_MAX.y + 0.09), Vector3.ZERO, Vector3.ONE, hut)
+	var heart := _heart(Color(1, 0.3, 0.5))
+	heart.position = Vector3(cx, h + 0.15, HUT_MAX.y + 0.14)
+	hut.add_child(heart)
+	# farolillo
+	lamp_mat = _mat(Color(1, 0.85, 0.5), 0.3)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(1, 0.7, 0.3)
+	lamp_mat.emission_energy_multiplier = 0.0
+	_add(_sphere(0.12, 12), lamp_mat, Vector3(DOOR_X.y + 0.2, h - 0.2, HUT_MAX.y + 0.2))
+	hut_lamp = OmniLight3D.new()
+	hut_lamp.position = Vector3(DOOR_X.y + 0.2, h - 0.1, HUT_MAX.y + 0.5)
+	hut_lamp.light_color = Color(1, 0.75, 0.4)
+	hut_lamp.omni_range = 5.0
+	hut_lamp.light_energy = 0.0
+	add_child(hut_lamp)
+
+
+## Tobogán: escalera, plataforma y rampa con barandillas.
+func _build_slide() -> void:
+	var z := SLIDE_Z
+	var red := _mat(Color(0.95, 0.3, 0.3), 0.5)
+	var blue := _mat(Color(0.25, 0.55, 0.95), 0.4)
+	var yellow := _mat(Color(1.0, 0.82, 0.2), 0.5)
+	var wood := _mat(Color(0.6, 0.4, 0.22), 0.85)
+	var top_y := 1.75
+	# patas de la plataforma
+	for px in [0.75, 1.45]:
+		for pz in [z - 0.42, z + 0.42]:
+			_add(_box(0.12, top_y, 0.12), wood, Vector3(px, top_y / 2, pz))
+	_add(_box(0.9, 0.1, 1.0), yellow, Vector3(1.1, top_y, z))
+	# escalera (de x=0.0 a x=0.7, inclinada)
+	for pz in [z - 0.4, z + 0.4]:
+		var rail := _add(_box(0.08, 2.0, 0.08), red, Vector3(0.35, top_y / 2, pz))
+		rail.rotation.z = -0.38
+	for i in 6:
+		var k := (i + 0.5) / 6.0
+		_add(_cyl(0.035, 0.035, 0.8, 8), wood, Vector3(0.05 + k * 0.62, k * top_y, z), Vector3(PI / 2, 0, 0))
+	# rampa
+	var start := Vector3(1.55, top_y, z)
+	var end := Vector3(4.4, 0.15, z)
+	var mid := (start + end) / 2
+	var length := start.distance_to(end)
+	var ang := atan2(start.y - end.y, end.x - start.x)
+	var ramp := _add(_box(length, 0.08, 0.8), blue, mid, Vector3(0, 0, -ang))
+	ramp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for pz in [z - 0.42, z + 0.42]:
+		_add(_box(length, 0.18, 0.06), yellow, mid + Vector3(0, 0.12, pz - z), Vector3(0, 0, -ang))
+	_add(_box(0.1, 0.9, 0.1), wood, Vector3(3.2, 0.45, z - 0.42))
+	_add(_box(0.1, 0.9, 0.1), wood, Vector3(3.2, 0.45, z + 0.42))
+
+
+func _build_nest() -> void:
+	var straw := _noise_mat(Color(0.85, 0.68, 0.3), Color(0.98, 0.85, 0.45), 2.0, 0.4)
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.3
+	torus.outer_radius = 0.62
+	_add(torus, straw, NEST + Vector3(0, 0.08, 0), Vector3.ZERO, Vector3(1.0, 1.6, 0.8))
+	_add(_cyl(0.35, 0.35, 0.04, 16), straw, NEST + Vector3(0, 0.03, 0), Vector3.ZERO, Vector3(1.0, 1, 0.8))
+
+
+## Estrellas y luciérnagas (solo se ven de noche).
+func _build_night_sky() -> void:
+	star_mat = StandardMaterial3D.new()
+	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	star_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	star_mat.albedo_color = Color(1, 1, 0.9, 0.0)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _sphere(0.25, 6)
+	mm.instance_count = 220
+	for i in mm.instance_count:
+		var a := randf() * TAU
+		var e := randf_range(0.15, 1.4)
+		var p := Vector3(cos(a) * cos(e), sin(e), sin(a) * cos(e)) * 90.0
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * randf_range(0.5, 1.4)), p))
+	stars_mm = MultiMeshInstance3D.new()
+	stars_mm.multimesh = mm
+	stars_mm.material_override = star_mat
+	stars_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(stars_mm)
+	firefly_mat = StandardMaterial3D.new()
+	firefly_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	firefly_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	firefly_mat.albedo_color = Color(0.9, 1.0, 0.4, 0.0)
+	for i in 16:
+		var f := _add(_sphere(0.05, 6), firefly_mat, Vector3(randf_range(-HX - 3, HX + 3), randf_range(0.5, 2.2), randf_range(-HZ - 3, HZ + 3)))
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.set_meta("base", f.position)
+		fireflies.append(f)
 
 
 ## Pelota de colores que los cerditos empujan con el hocico.
@@ -500,6 +726,82 @@ func _build_ball() -> void:
 	_add(band, _mat(Color(1, 0.85, 0.15), 0.4), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, ball)
 	_add(band, _mat(Color(0.2, 0.55, 0.95), 0.4), Vector3.ZERO, Vector3(PI / 2, 0, 0), Vector3.ONE, ball)
 	_add(band, _mat(Color.WHITE, 0.4), Vector3.ZERO, Vector3(0, 0, PI / 2), Vector3.ONE, ball)
+
+
+func is_night() -> bool:
+	return day_t > 0.52 and day_t < 0.98
+
+
+func hut_inside(p: Vector3) -> bool:
+	return p.x < HUT_MAX.x - 0.05 and p.z < HUT_MAX.y - 0.05
+
+
+## Camino entre dos puntos: si uno está dentro de la casita y el otro fuera, pasa por la puerta.
+func route(from: Vector3, to: Vector3) -> Array:
+	var a := hut_inside(from)
+	var b := hut_inside(to)
+	if a and not b:
+		return [DOOR_IN, DOOR_OUT, to]
+	if b and not a:
+		return [DOOR_OUT, DOOR_IN, to]
+	return [to]
+
+
+func slide_free() -> bool:
+	return slide_user == null or not is_instance_valid(slide_user)
+
+
+func slide_take(n: Node3D) -> void:
+	slide_user = n
+
+
+func slide_release(n: Node3D) -> void:
+	if slide_user == n:
+		slide_user = null
+
+
+## Posición en el tobogán según el tiempo: [posición, rumbo, fase].
+func slide_pose(time: float) -> Array:
+	var h := PI / 2  # mirando a +X
+	var foot := SLIDE_FOOT
+	var top := Vector3(0.85, 1.8, SLIDE_Z)
+	var start := Vector3(1.55, 1.8, SLIDE_Z)
+	var end := Vector3(4.4, 0.2, SLIDE_Z)
+	var out := Vector3(5.1, 0.0, SLIDE_Z)
+	if time < 1.5:
+		return [foot.lerp(top, time / 1.5), h, "climb"]
+	if time < 1.9:
+		return [top.lerp(start, (time - 1.5) / 0.4), h, "top"]
+	if time < 3.0:
+		var k := (time - 1.9) / 1.1
+		return [start.lerp(end, k * k), h, "slide"]
+	if time < 3.35:
+		var k2 := (time - 3.0) / 0.35
+		var p := end.lerp(out, k2)
+		p.y = maxf(0.0, end.y * (1.0 - k2) + sin(k2 * PI) * 0.4)
+		return [p, h, "hop"]
+	return [out, h, "done"]
+
+
+## Empuja a un animal fuera de las cajas de obstáculos y dentro del corral/su zona.
+func keep_out_of_obstacles(n: Node3D) -> void:
+	if farm.has(n):
+		return
+	n.position.x = clampf(n.position.x, -HX + 0.5, HX - 0.5)
+	n.position.z = clampf(n.position.z, -HZ + 0.5, HZ - 0.5)
+	var r: float = n.radius * 0.7
+	for o in obstacles:
+		var c: Vector3 = o[0]
+		var half: Vector2 = o[1]
+		var lx: float = n.position.x - c.x
+		var lz: float = n.position.z - c.z
+		var hx := half.x + r
+		var hz := half.y + r
+		if absf(lx) < hx and absf(lz) < hz:
+			if hx - absf(lx) < hz - absf(lz):
+				n.position.x = c.x + signf(lx) * hx
+			else:
+				n.position.z = c.z + signf(lz) * hz
 
 
 func zzz_at(p: Vector3) -> void:
@@ -526,8 +828,8 @@ func mud_drops(p: Vector3, k: float) -> void:
 
 
 func _step_ball(dt: float) -> void:
-	# empujones de los cerditos
-	for p in pigs:
+	# empujones de los animales
+	for p in critters:
 		var d := Vector3(ball.position.x - p.position.x, 0, ball.position.z - p.position.z)
 		var reach: float = 0.32 + p.radius * 0.9
 		if d.length() < reach and d.length() > 0.001:
@@ -564,17 +866,98 @@ func _step_ball(dt: float) -> void:
 			else:
 				ball.position.z = c.z + signf(lz) * h.y
 				ball_vel.z = -ball_vel.z * 0.7
+	# rescate: si lleva rato quieta pegada a la valla o a un obstáculo, rueda sola hacia el centro
+	var stuck := absf(ball.position.x) > HX - 1.0 or absf(ball.position.z) > HZ - 1.0
+	for o in obstacles:
+		if absf(ball.position.x - o[0].x) < o[1].x + 0.9 and absf(ball.position.z - o[0].z) < o[1].y + 0.9:
+			stuck = true
+	if hut_inside(ball.position):
+		stuck = true
+	if Vector2(ball_vel.x, ball_vel.z).length() < 0.05 and stuck:
+		ball_idle += dt
+	else:
+		ball_idle = 0.0
+	if ball_idle > 6.0:
+		ball_idle = 0.0
+		var to_center := (Vector3(0.5, 0, 1.0) - ball.position)
+		to_center.y = 0
+		var dir := to_center.normalized()
+		if hut_inside(ball.position):
+			dir = (DOOR_OUT - ball.position).normalized()
+		ball_vel = dir * 4.0 + Vector3(0, 2.5, 0)
 	# que ruede: giro según la velocidad
 	var v := Vector3(ball_vel.x, 0, ball_vel.z)
 	if v.length() > 0.01:
 		ball.rotate(Vector3.UP.cross(v).normalized(), v.length() * dt / 0.32)
 
 
+func _step_day(dt: float) -> void:
+	if day_jump >= 0.0:
+		# avance rápido hasta el momento pedido con el botón
+		var d := fposmod(day_jump - day_t, 1.0)
+		var stepv := minf(d, dt * 0.25)
+		day_t = fposmod(day_t + stepv, 1.0)
+		if d <= 0.002:
+			day_jump = -1.0
+	else:
+		day_t = fposmod(day_t + dt * day_speed, 1.0)
+	# altura del sol: >0 de día
+	var sun_h := sin(day_t * TAU)
+	var day_k := clampf(sun_h * 3.0 + 0.3, 0.0, 1.0)    # 1 día, 0 noche
+	var dusk := clampf(1.0 - absf(sun_h) * 4.0, 0.0, 1.0)  # amanecer/atardecer
+	sun.rotation = Vector3(-deg_to_rad(8.0 + 70.0 * maxf(sun_h, 0.0)), deg_to_rad(-35.0 + day_t * 140.0), 0)
+	sun.light_energy = 0.95 * day_k
+	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.6, 0.35), dusk)
+	sun.shadow_enabled = day_k > 0.05
+	moon.light_energy = 0.22 * (1.0 - day_k)
+	var night_top := Color(0.04, 0.06, 0.2)
+	var night_hor := Color(0.12, 0.15, 0.35)
+	sky_mat.sky_top_color = night_top.lerp(Color(0.35, 0.6, 0.95), day_k)
+	sky_mat.sky_horizon_color = night_hor.lerp(Color(0.75, 0.88, 1.0), day_k).lerp(Color(1.0, 0.62, 0.4), dusk * 0.7)
+	sky_mat.ground_horizon_color = Color(0.12, 0.18, 0.15).lerp(Color(0.6, 0.75, 0.5), day_k)
+	env.ambient_light_energy = lerpf(0.22, 0.38, day_k)
+	env.fog_light_color = Color(0.15, 0.2, 0.35).lerp(Color(0.8, 0.9, 1.0), day_k)
+	var night_k := 1.0 - day_k
+	star_mat.albedo_color.a = night_k
+	stars_mm.visible = night_k > 0.02
+	firefly_mat.albedo_color.a = night_k
+	for i in fireflies.size():
+		var f := fireflies[i]
+		f.visible = night_k > 0.02
+		var b: Vector3 = f.get_meta("base")
+		f.position = b + Vector3(sin(t * 0.7 + i) * 0.8, sin(t * 1.3 + i * 2.0) * 0.3, cos(t * 0.5 + i) * 0.8)
+	hut_lamp.light_energy = 1.6 * night_k
+	lamp_mat.emission_energy_multiplier = 3.0 * night_k
+	# tejado transparente si hay alguien en la casita
+	var someone_inside := false
+	for p in pigs:
+		if hut_inside(p.position):
+			someone_inside = true
+	roof_mat.albedo_color.a = lerpf(roof_mat.albedo_color.a, 0.25 if someone_inside else 1.0, minf(1.0, dt * 3.0))
+	# avisos al cambiar
+	var night := is_night()
+	if night != was_night:
+		was_night = night
+		if night:
+			_say("¡Buenas noches! 🌙 A dormir a la casita")
+		else:
+			_say("¡Buenos días! ☀️")
+			play_sfx("peeps", NEST, 0.0, 0.8)
+		if daynight_btn:
+			daynight_btn.text = "☀️" if night else "🌙"
+
+
+func toggle_day_night() -> void:
+	day_jump = 0.27 if is_night() else 0.77
+
+
 func _separate_pigs() -> void:
-	for i in pigs.size():
-		for j in range(i + 1, pigs.size()):
-			var a: Node3D = pigs[i]
-			var b: Node3D = pigs[j]
+	for i in critters.size():
+		for j in range(i + 1, critters.size()):
+			var a: Node3D = critters[i]
+			var b: Node3D = critters[j]
+			if a.action == "slide" or b.action == "slide":
+				continue
 			if a.sleeping() and b.sleeping():
 				continue
 			var d := Vector3(b.position.x - a.position.x, 0, b.position.z - a.position.z)
@@ -610,6 +993,10 @@ func _build_camera() -> void:
 
 
 func _update_camera() -> void:
+	if look_at_point != Vector3.INF:
+		cam_target = look_at_point
+		cam_dist = look_dist
+		pitch = 0.5
 	if closeup:
 		cam_target = pig.position + Vector3(0.6, 0.7, 0.4)
 		cam_dist = 6.5
@@ -663,11 +1050,19 @@ func _tap(screen: Vector2) -> void:
 	# ¿algún cerdito? (el más cercano en pantalla)
 	var best: Node3D = null
 	var best_d := INF
-	for p in pigs:
-		var center: Vector3 = p.global_position + Vector3(0, (0.75 + p.jump_y) * p.scale.x / 1.2, 0)
+	for p in critters + farm:
+		var hgt: float = p.target_height * 0.55 if "target_height" in p else (0.75 + p.jump_y) * p.scale.x / 1.2
+		if p in chicks:
+			hgt = 0.25
+		var center: Vector3 = p.global_position + Vector3(0, hgt, 0)
 		if camera.is_position_behind(center):
 			continue
-		var rpx := _screen_radius(center, 1.0 * p.scale.x / 1.2)
+		var rworld: float = 1.0 * p.scale.x / 1.2
+		if "target_height" in p:
+			rworld = p.target_height * 0.6
+		elif p in chicks:
+			rworld = 0.45
+		var rpx := _screen_radius(center, rworld)
 		var d := camera.unproject_position(center).distance_to(screen)
 		var dh := camera.unproject_position(p.head_world()).distance_to(screen)
 		var hit := minf(d, dh * 1.4)
@@ -676,10 +1071,14 @@ func _tap(screen: Vector2) -> void:
 			best = p
 	if best != null:
 		best.poke()
-		burst(best.global_position + Vector3(0, 1.4 * best.scale.x / 1.2 + 0.3, 0), 7)
+		burst(best.global_position + Vector3(0, 1.4, 0), 7)
 		oinks += 1
 		stars += 1
-		if best.is_baby:
+		if "kind" in best:
+			_say({"sheep": "¡Beee! 🐑", "cow": "¡Muuu! 🐄", "horse": "¡Hiiii! 🐴"}[best.kind])
+		elif best in chicks:
+			_say(["¡Pío pío! 🐤", "¡Soy un pollito!", "¡Pío!"].pick_random())
+		elif best.is_baby:
 			_say(["¡Iiii! 🐽", "¡Soy un bebé cerdito!", "¡Oinki!", "¡Juega conmigo!"].pick_random())
 		else:
 			_say(["¡Oink!", "¡Hola! 🐷", "¡Uiiiii!", "¡Qué divertido!", "¡Oink oink!"].pick_random())
@@ -763,7 +1162,7 @@ func nearest_landed_food(from: Vector3) -> Node3D:
 	var best: Node3D = null
 	var bd := INF
 	for f in foods:
-		if f.get_meta("landed"):
+		if f.get_meta("landed") and not hut_inside(f.position):
 			var d := Vector2(f.position.x - from.x, f.position.z - from.z).length()
 			if d < bd:
 				bd = d
@@ -855,6 +1254,7 @@ func _process(dt: float) -> void:
 
 	_step_ball(dt)
 	_separate_pigs()
+	_step_day(dt)
 
 	# comida cayendo con rebote
 	for f in foods:
@@ -1004,6 +1404,9 @@ func _build_ui() -> void:
 	belly_bar.add_theme_stylebox_override("background", bg)
 	belly_bar.add_theme_stylebox_override("fill", fg)
 	row.add_child(belly_bar)
+	daynight_btn = _big_button("🌙", Color(0.95, 0.95, 1.0), Color(0.5, 0.6, 0.95), 72)
+	daynight_btn.pressed.connect(toggle_day_night)
+	row.add_child(daynight_btn)
 
 	var status_panel := PanelContainer.new()
 	var st := _round_style(Color(1, 1, 1, 0.85), Color(1, 0.75, 0.85), 40)
