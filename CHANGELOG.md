@@ -7,6 +7,7 @@
 - Pelota de colores que rueda y rebota cuando la empujan.
 - Animaciones nuevas: revolcarse en el barro pataleando, sacudirse el barro, dormir con «Zzz», sentarse, bailar a saltitos, olisquear el suelo, comer moviendo la cabeza y ponerse panza arriba al tocarla.
 - Al tocar el suelo, mamá va y los bebés la siguen; globos y vueltas hacen bailar a toda la familia.
+- CI preparado para firma fija del proyecto (export release con secretos del repo): con ella las actualizaciones se instalan encima sin desinstalar.
 
 ## 1.0.0 (Godot 3D, rama godot-3d) - 2026-12-08
 

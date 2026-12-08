@@ -70,20 +70,37 @@ jobs:
               "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/$f
           done
 
-      - name: Debug keystore (temporal, no se guarda)
+      # Firma: con la clave fija del proyecto (secretos del repo) para que cada version
+      # se instale ENCIMA de la anterior. Sin secretos (p. ej. en un fork) usa una clave
+      # debug temporal y el APK no actualiza a las versiones firmadas.
+      - name: Keystore
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey \
-            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "SIGN_MODE=release" >> "$GITHUB_ENV"
+            echo "Firma con la clave fija del proyecto"
+          else
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey \
+              -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "SIGN_MODE=debug" >> "$GITHUB_ENV"
+            echo "::warning::Sin secreto ANDROID_KEYSTORE_B64: firma debug temporal (no actualiza encima)"
+          fi
 
       - name: Import + export APK
         env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p godot/build
           "$GODOT" --headless --path godot --import || true
-          "$GODOT" --headless --path godot --export-debug "Android" build/cerdito-jugueton-apk-infantil.apk 2>&1 | grep -v '^ADDING' | tail -40
+          "$GODOT" --headless --path godot --export-$SIGN_MODE "Android" build/cerdito-jugueton-apk-infantil.apk 2>&1 | grep -v '^ADDING' | tail -40
+          rm -f "$RUNNER_TEMP/release.keystore"
           test -f godot/build/cerdito-jugueton-apk-infantil.apk
 
       - name: Verify APK
@@ -92,7 +109,7 @@ jobs:
           BT="$ANDROID_HOME/build-tools/36.0.0"
           ls -lh "$APK"; sha256sum "$APK"
           "$BT/aapt2" dump badging "$APK" | head -6
-          "$BT/apksigner" verify --verbose "$APK" | head -4
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E "Verified using v2|Signer #1 certificate (DN|SHA-256)"
           { echo "## APK 3D"; sha256sum "$APK"; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK

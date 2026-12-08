@@ -16,7 +16,9 @@ Versión 3D de la app, hecha con [Godot](https://godotengine.org) 4.7.2 (motor l
 
 ## Compilar
 
-En GitHub Actions: workflow `Godot Android` (rama `godot-3d`), sin Gradle; usa la plantilla oficial de Godot y firma con una clave debug temporal.
+En GitHub Actions: workflow `Godot Android` (rama `godot-3d`), sin Gradle; usa la plantilla oficial de Godot.
+
+**Firma fija** (desde 1.1.0): si el repo tiene los secretos `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_ALIAS`, el APK se firma siempre con la misma clave del proyecto y cada versión nueva se instala **encima** de la anterior sin desinstalar. El `versionCode` debe subir siempre (1.1.0 = 7). La clave nunca va en el repo; si se pierde, no se podrán publicar actualizaciones. Sin esos secretos el workflow firma con una clave debug temporal.
 
 En local (sin GPU):
 ```bash
