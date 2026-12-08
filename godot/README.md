@@ -6,7 +6,9 @@ Versión 3D de la app, hecha con [Godot](https://godotengine.org) 4.7.2 (motor l
 
 - Corral 3D con luz de sol y **sombras reales**, cielo, árboles, flores, arbustos, fardos de paja, granero, mariposa, charco de barro con burbujas y bebedero con agua.
 - **Cerdita 3D** modelada con piezas (sin modelos de terceros): cuerpo, barriguita, cabeza, hocico, ojos con brillo, mofletes, orejas caídas que aletean, patitas que caminan y rabito en espiral. Respira, parpadea, olisquea y baja la cabeza para beber.
-- La misma IA que la versión Kotlin: pasea, corre a la comida, se mancha en el barro y se lava en el bebedero.
+- Corral grande (12 x 9) con casita, barro, bebedero y una pelota que rueda.
+- Mamá cerdita y **3 cerditos bebé** que juegan entre ellos, empujan la pelota y siguen a mamá.
+- Animaciones: caminar, revolcarse en el barro, sacudirse, dormir (Zzz), sentarse, bailar, olisquear, comer, beber y panza arriba.
 - La comida (manzana, zanahoria, mazorca) es 3D, cae y rebota.
 - Toques: en la cerdita → salta y suelta corazones 3D; en el suelo → va hasta ahí. Arrastrar → girar la cámara; pellizcar → zoom.
 - Sonidos tiernos (los mismos WAV de `tools/generate_sounds.py`) **posicionales en 3D**.

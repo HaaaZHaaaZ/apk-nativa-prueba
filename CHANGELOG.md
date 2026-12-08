@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (Godot 3D, rama godot-3d) - 2026-12-08
+
+- Corral mucho mas grande (12 x 9), con casita de madera con paja dentro, charco de barro mas grande y bebedero nuevo.
+- Tres cerditos bebe juguetones (rosa, rosa claro y con manchitas): siguen a mamá, juegan a pillarse, empujan la pelota, se revuelcan en el barro y se echan la siesta junto a mamá. Voz mas aguda.
+- Pelota de colores que rueda y rebota cuando la empujan.
+- Animaciones nuevas: revolcarse en el barro pataleando, sacudirse el barro, dormir con «Zzz», sentarse, bailar a saltitos, olisquear el suelo, comer moviendo la cabeza y ponerse panza arriba al tocarla.
+- Al tocar el suelo, mamá va y los bebés la siguen; globos y vueltas hacen bailar a toda la familia.
+
 ## 1.0.0 (Godot 3D, rama godot-3d) - 2026-12-08
 
 - Nueva version 3D en `godot/` con Godot 4.7.2: corral con luces y sombras reales, cerdita 3D animada, comida 3D, corazones 3D, granero, arboles y mariposa.
