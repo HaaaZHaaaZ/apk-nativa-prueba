@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 (Godot 3D, rama godot-3d) - 2026-12-09
+
+- **Interfaz pulida** (ui.gd): entrada suave con fundido+rebote (tarjeta, botones, burbuja, dock)
+- **Pancita mejorada**: transición suave, color según hambre (verde/ámbar/rojo), carita que "pop" al cambiar
+- **Estrellas**: confeti al ganarlas
+- **Tema nocturno**: aplicado a tarjeta, burbuja y título
+- **Animal seguido**: etiqueta con nombre y animación de entrada
+- **Globos y botones**: balanceo suave desfasado
+- **Tooltips**: en botones y globos
+- **Gráficos**: nubes que cambian de color, hierba alrededor
+- **Animales**: ovejas caminando, pollitos sin atascarse, pelota controlada
+
 ## 1.3.0 (Godot 3D, rama godot-3d) - 2026-12-09
 
 - **Corral mas grande** (16 x 12): casita, tobogan, nido, barro y bebedero recolocados con mas espacio.

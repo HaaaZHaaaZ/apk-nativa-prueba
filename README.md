@@ -1,8 +1,8 @@
 # APK Nativa Prueba — Cerdito Juguetón
 
-![version](https://img.shields.io/badge/version-1.3.0-informational)
+![version](https://img.shields.io/badge/version-1.3.1-informational)
 
-App Godot 3D para niños de 2 años (Android). Rama `godot-3d`, versión `godot-v1.3.0`.
+App Godot 3D para niños de 2 años (Android). Rama `godot-3d`, versión `godot-v1.3.1`.
 
 **Nota:** desde 1.2.1 la app está firmada con clave fija; futuras versiones se instalan encima sin desinstalar previo.
 
@@ -12,6 +12,7 @@ Los cerditos juegan en un corral 3D visto desde arriba: amanecer, atardecer, lun
 
 ## Descargar
 
+- **v1.3.1 (firma fija):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.3.1/cerdito-jugueton-apk-infantil.apk
 - **v1.3.0 (firma fija):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.3.0/cerdito-jugueton-apk-infantil.apk
 - **v1.2.1 (firma fija):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.2.1/cerdito-jugueton-apk-infantil.apk
 - **v1.2.0 (debug):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.2.0/cerdito-jugueton-apk-infantil.apk
