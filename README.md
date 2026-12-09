@@ -1,17 +1,18 @@
 # APK Nativa Prueba — Cerdito Juguetón
 
-![version](https://img.shields.io/badge/version-1.2.1-informational)
+![version](https://img.shields.io/badge/version-1.3.0-informational)
 
-App Godot 3D para niños de 2 años (Android). Rama `godot-3d`, versión `godot-v1.2.1`.
+App Godot 3D para niños de 2 años (Android). Rama `godot-3d`, versión `godot-v1.3.0`.
 
 **Nota:** desde 1.2.1 la app está firmada con clave fija; futuras versiones se instalan encima sin desinstalar previo.
 
 ## Que hace
 
-Los cerditos juegan en un corral 3D visto desde arriba: amanecer, atardecer, luna, estrellas, farolillo, casita con puerta, tobogán, animales, sonido 3D posicional. Tocar el suelo, la cerdita camina allí; tocar a un animal hace que el cerdito corra a comerle. Botones para alimentar (manzana/zanahoria/maíz), tocar la cerdita (saltos y aplausos), cambiar día/noche, dar vueltas, etc.
+Los cerditos juegan en un corral 3D visto desde arriba: amanecer, atardecer, luna, estrellas, farolillo, casita con puerta, tobogán, animales, sonido 3D posicional. Tocar el suelo, la cerdita camina allí; tocar a un animal hace que el cerdito corra a comerle. Botones para alimentar (manzana/zanaharra/maíz), tocar la cerdita (saltos y aplausos), cambiar día/noche, dar vueltas, etc.
 
 ## Descargar
 
+- **v1.3.0 (firma fija):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.3.0/cerdito-jugueton-apk-infantil.apk
 - **v1.2.1 (firma fija):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.2.1/cerdito-jugueton-apk-infantil.apk
 - **v1.2.0 (debug):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.2.0/cerdito-jugueton-apk-infantil.apk
 - **v1.1.0:** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.1.0/cerdito-jugueton-apk-infantil.apk
