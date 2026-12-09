@@ -11,6 +11,11 @@ signal recenter
 ## Funciones que llama main.gd:
 ##   set_stars(n), set_belly(v), set_stats(oinks, comidas, juegos), say(texto),
 ##   set_night(es_noche), show_focus(etiqueta)  ("" = ocultar)
+##
+## Pulido de Muse Meta (v1.3.x): animaciones de entrada, pancita con color
+## según el nivel y transición suave, confeti al ganar estrellas, tema
+## nocturno en tarjeta/burbuja/dock y globos/botones con balanceo suave.
+## La API (señales y funciones) no cambia.
 
 const FONT := preload("res://fonts/Fredoka.ttf")
 const PINK := Color(0.96, 0.36, 0.58)
@@ -18,6 +23,8 @@ const PINK_SOFT := Color(1.0, 0.89, 0.93)
 const BROWN := Color(0.42, 0.22, 0.16)
 
 var root: Control
+var card: PanelContainer
+var title_label: Label
 var stars_label: Label
 var belly_bar: ProgressBar
 var belly_icon: Label
@@ -31,6 +38,9 @@ var dock: PanelContainer
 var confetti: CPUParticles2D
 var shown_stars := 0
 var night := false
+var belly_state := -1  # 0 hambrienta, 1 normal, 2 llenita
+var belly_tween: Tween
+var focus_base_top := 0.0
 
 
 func _ready() -> void:
@@ -87,9 +97,10 @@ func _pad(s: StyleBoxFlat, h: int, v: int) -> StyleBoxFlat:
 
 
 ## Botón redondo con rebote al pulsar.
-func _round_button(text: String, bg: Color, size: int, border := Color.WHITE) -> Button:
+func _round_button(text: String, bg: Color, size: int, border := Color.WHITE, tooltip := "") -> Button:
 	var b := Button.new()
 	b.text = text
+	b.tooltip_text = tooltip
 	b.custom_minimum_size = Vector2(size, size)
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", int(size * 0.46))
@@ -109,11 +120,25 @@ func _squash(c: Control, to: float) -> void:
 		.set_trans(Tween.TRANS_BACK if to >= 1.0 else Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
+## Entrada suave: aparece fundiéndose y creciendo desde su pivote.
+func _entrance(c: Control, delay: float, pivot_frac := Vector2(0.5, 0.5)) -> void:
+	c.modulate.a = 0.0
+	await get_tree().process_frame
+	if not is_instance_valid(c):
+		return
+	c.pivot_offset = c.size * pivot_frac
+	c.scale = Vector2.ONE * 0.9
+	var tw := c.create_tween().set_parallel(true)
+	tw.tween_property(c, "modulate:a", 1.0, 0.3).set_delay(delay)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.45).set_delay(delay) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 # ===================================================================== partes
 
 func _build_top(top_pad: int) -> void:
 	# tarjeta de la granja (izquierda)
-	var card := PanelContainer.new()
+	card = PanelContainer.new()
 	card.position = Vector2(18, top_pad)
 	card.add_theme_stylebox_override("panel", _pad(_box(Color(1, 1, 1, 0.92), 34, PINK_SOFT, 4), 18, 12))
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -134,11 +159,11 @@ func _build_top(top_pad: int) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	h.add_child(v)
-	var title := Label.new()
-	title.text = "La granja de Cerdito"
-	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", BROWN)
-	v.add_child(title)
+	title_label = Label.new()
+	title_label.text = "La granja de Cerdito"
+	title_label.add_theme_font_size_override("font_size", 26)
+	title_label.add_theme_color_override("font_color", BROWN)
+	v.add_child(title_label)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	v.add_child(row)
@@ -173,12 +198,14 @@ func _build_top(top_pad: int) -> void:
 	col.offset_top = top_pad
 	col.add_theme_constant_override("separation", 14)
 	root.add_child(col)
-	day_btn = _round_button("🌙", Color(0.36, 0.42, 0.85), 92)
+	day_btn = _round_button("🌙", Color(0.36, 0.42, 0.85), 92, Color.WHITE, "Día / noche")
 	day_btn.pressed.connect(func(): toggle_day.emit())
 	col.add_child(day_btn)
-	var home := _round_button("🏡", Color(0.45, 0.75, 0.4), 92)
+	var home := _round_button("🏡", Color(0.45, 0.75, 0.4), 92, Color.WHITE, "Ver todo el corral")
 	home.pressed.connect(func(): recenter.emit())
 	col.add_child(home)
+	_entrance(card, 0.0, Vector2(0.0, 0.0))
+	_entrance(col, 0.12, Vector2(1.0, 0.0))
 
 
 func _build_bubble(top_pad: int) -> void:
@@ -198,6 +225,7 @@ func _build_bubble(top_pad: int) -> void:
 	bubble_label.add_theme_font_size_override("font_size", 32)
 	bubble_label.add_theme_color_override("font_color", Color(0.7, 0.12, 0.38))
 	bubble.add_child(bubble_label)
+	_entrance(bubble, 0.2, Vector2(0.5, 0.0))
 
 
 func _build_focus_tag(top_pad: int) -> void:
@@ -205,6 +233,7 @@ func _build_focus_tag(top_pad: int) -> void:
 	focus_tag.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	focus_tag.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	focus_tag.offset_top = top_pad + 245
+	focus_base_top = focus_tag.offset_top
 	focus_tag.add_theme_stylebox_override("panel", _pad(_box(Color(1.0, 0.95, 0.75, 0.96), 26, Color(0.95, 0.7, 0.2), 4), 18, 6))
 	focus_tag.visible = false
 	root.add_child(focus_tag)
@@ -215,7 +244,7 @@ func _build_focus_tag(top_pad: int) -> void:
 	focus_label.add_theme_font_size_override("font_size", 28)
 	focus_label.add_theme_color_override("font_color", BROWN)
 	h.add_child(focus_label)
-	var close := _round_button("✕", Color(0.95, 0.55, 0.3), 44)
+	var close := _round_button("✕", Color(0.95, 0.55, 0.3), 44, Color.WHITE, "Dejar de seguir")
 	close.add_theme_font_size_override("font_size", 22)
 	close.pressed.connect(func(): recenter.emit())
 	h.add_child(close)
@@ -240,6 +269,7 @@ func _build_balloons() -> void:
 		holder.add_child(string)
 		var b := Button.new()
 		b.text = "★"
+		b.tooltip_text = "¡Explota el globo!"
 		b.size = Vector2(74, 88)
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 30)
@@ -257,6 +287,10 @@ func _build_balloons() -> void:
 		var tw := holder.create_tween().set_loops()
 		tw.tween_property(holder, "position:y", -14.0, 1.1 + i * 0.2).as_relative().set_trans(Tween.TRANS_SINE)
 		tw.tween_property(holder, "position:y", 14.0, 1.1 + i * 0.2).as_relative().set_trans(Tween.TRANS_SINE)
+		holder.pivot_offset = Vector2(37, 150)
+		var sway := holder.create_tween().set_loops()
+		sway.tween_property(holder, "rotation", 0.06, 1.4 + i * 0.25).set_trans(Tween.TRANS_SINE)
+		sway.tween_property(holder, "rotation", -0.06, 1.4 + i * 0.25).set_trans(Tween.TRANS_SINE)
 
 
 func _pop(b: Button, color_name: String, holder: Control) -> void:
@@ -292,17 +326,17 @@ func _build_dock() -> void:
 	h.add_theme_constant_override("separation", 10)
 	dock.add_child(h)
 	var items := [
-		["🍎", "Manzana", Color(1.0, 0.55, 0.55)],
-		["🥕", "Zanahoria", Color(1.0, 0.7, 0.4)],
-		["🌽", "Maíz", Color(1.0, 0.86, 0.35)],
-		["🌀", "¡Vueltas!", Color(0.55, 0.75, 1.0)],
+		["🍎", "Manzana", Color(1.0, 0.55, 0.55), "Dar una manzana"],
+		["🥕", "Zanahoria", Color(1.0, 0.7, 0.4), "Dar una zanahoria"],
+		["🌽", "Maíz", Color(1.0, 0.86, 0.35), "Dar maíz"],
+		["🌀", "¡Vueltas!", Color(0.55, 0.75, 1.0), "¡A dar vueltas!"],
 	]
 	for i in items.size():
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 4)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(v)
-		var b := _round_button(items[i][0], items[i][2], 124)
+		var b := _round_button(items[i][0], items[i][2], 124, Color.WHITE, items[i][3])
 		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(b)
 		var cap := Label.new()
@@ -315,6 +349,13 @@ func _build_dock() -> void:
 			b.pressed.connect(func(): feed.emit(i))
 		else:
 			b.pressed.connect(func(): spin.emit())
+		# balanceo suave y desfasado para invitar a tocar
+		var wiggle := b.create_tween().set_loops()
+		wiggle.tween_interval(0.6 + i * 0.35)
+		wiggle.tween_property(b, "rotation", 0.05, 0.35).set_trans(Tween.TRANS_SINE)
+		wiggle.tween_property(b, "rotation", -0.05, 0.7).set_trans(Tween.TRANS_SINE)
+		wiggle.tween_property(b, "rotation", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_entrance(dock, 0.1, Vector2(0.5, 1.0))
 
 
 func _make_confetti() -> CPUParticles2D:
@@ -346,16 +387,32 @@ func _make_confetti() -> CPUParticles2D:
 
 func set_stars(n: int) -> void:
 	stars_label.text = "⭐ %d" % n
-	if n > shown_stars:
+	if n > shown_stars and shown_stars > 0:
 		var tw := stars_label.create_tween()
 		tw.tween_property(stars_label, "scale", Vector2(1.35, 1.35), 0.08)
 		tw.tween_property(stars_label, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+		if stars_label.size.x > 0 and is_instance_valid(confetti):
+			confetti.global_position = stars_label.get_global_rect().get_center()
+			confetti.restart()
 	shown_stars = n
 
 
 func set_belly(v: float) -> void:
-	belly_bar.value = v
-	belly_icon.text = "😋" if v >= 70 else ("🍽️" if v >= 25 else "😢")
+	var state := 2 if v >= 70 else (1 if v >= 25 else 0)
+	var fill := Color(0.45, 0.85, 0.45) if state == 2 else (Color(1.0, 0.72, 0.3) if state == 1 else Color(0.95, 0.35, 0.4))
+	belly_bar.add_theme_stylebox_override("fill", _box(fill, 11, Color(0, 0, 0, 0), 0, 0))
+	if belly_tween and belly_tween.is_valid():
+		belly_tween.kill()
+	belly_tween = belly_bar.create_tween()
+	belly_tween.tween_property(belly_bar, "value", clampf(v, 0.0, 100.0), 0.45) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if state != belly_state:
+		belly_state = state
+		belly_icon.text = "😋" if state == 2 else ("🍽️" if state == 1 else "😢")
+		belly_icon.pivot_offset = belly_icon.size / 2.0
+		var tw := belly_icon.create_tween()
+		tw.tween_property(belly_icon, "scale", Vector2.ONE * 1.35, 0.1)
+		tw.tween_property(belly_icon, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func set_stats(oinks: int, comidas: int, juegos: int) -> void:
@@ -368,7 +425,10 @@ func say(text: String) -> void:
 	bubble_label.text = text
 	bubble.pivot_offset = bubble.size / 2.0
 	bubble.scale = Vector2(0.85, 0.85)
-	bubble.create_tween().tween_property(bubble, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	bubble.rotation = -0.02
+	var tw := bubble.create_tween().set_parallel(true)
+	tw.tween_property(bubble, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(bubble, "rotation", 0.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func set_night(is_night: bool) -> void:
@@ -376,17 +436,27 @@ func set_night(is_night: bool) -> void:
 	day_btn.text = "☀️" if is_night else "🌙"
 	var bg := Color(1.0, 0.75, 0.3) if is_night else Color(0.36, 0.42, 0.85)
 	day_btn.add_theme_stylebox_override("normal", _box(bg, 92, Color.WHITE, 6))
+	day_btn.add_theme_stylebox_override("hover", _box(bg.lightened(0.08), 92, Color.WHITE, 6))
+	day_btn.add_theme_stylebox_override("pressed", _box(bg.darkened(0.15), 92, Color.WHITE, 6, 2))
 	dock.add_theme_stylebox_override("panel", _pad(_box(Color(0.92, 0.92, 1.0, 0.88) if is_night else Color(1, 1, 1, 0.9), 44, Color(0.6, 0.65, 0.95) if is_night else PINK_SOFT, 5), 14, 14))
+	card.add_theme_stylebox_override("panel", _pad(_box(Color(0.88, 0.9, 1.0, 0.92) if is_night else Color(1, 1, 1, 0.92), 34, Color(0.6, 0.65, 0.95) if is_night else PINK_SOFT, 4), 18, 12))
+	bubble.add_theme_stylebox_override("panel", _pad(_box(Color(0.9, 0.92, 1.0, 0.95) if is_night else Color(1, 1, 1, 0.95), 30, Color(0.55, 0.6, 0.95) if is_night else PINK, 4), 26, 10))
+	bubble_label.add_theme_color_override("font_color", Color(0.25, 0.3, 0.7) if is_night else Color(0.7, 0.12, 0.38))
+	title_label.add_theme_color_override("font_color", Color(0.3, 0.32, 0.65) if is_night else BROWN)
 
 
 func show_focus(label: String) -> void:
 	if label == "":
 		if focus_tag.visible:
-			var tw := focus_tag.create_tween()
+			var tw := focus_tag.create_tween().set_parallel(true)
 			tw.tween_property(focus_tag, "modulate:a", 0.0, 0.2)
-			tw.tween_callback(func(): focus_tag.visible = false)
+			tw.tween_property(focus_tag, "offset_top", focus_base_top - 16.0, 0.2)
+			tw.chain().tween_callback(func(): focus_tag.visible = false)
 		return
 	focus_label.text = "👀 " + label
 	focus_tag.visible = true
 	focus_tag.modulate.a = 0.0
-	focus_tag.create_tween().tween_property(focus_tag, "modulate:a", 1.0, 0.2)
+	focus_tag.offset_top = focus_base_top - 16.0
+	var tw := focus_tag.create_tween().set_parallel(true)
+	tw.tween_property(focus_tag, "modulate:a", 1.0, 0.2)
+	tw.tween_property(focus_tag, "offset_top", focus_base_top, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
