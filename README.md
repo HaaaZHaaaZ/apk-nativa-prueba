@@ -1,21 +1,23 @@
 # APK Nativa Prueba — Cerdito Juguetón
 
-![version](https://img.shields.io/badge/version-0.4.0-informational)
+![version](https://img.shields.io/badge/version-1.2.1-informational)
 
-App Android nativa de prueba en Kotlin (solo framework de Android, sin dependencias externas).
+App Godot 3D para niños de 2 años (Android). Rama `godot-3d`, versión `godot-v1.2.1`.
+
+**Nota:** desde 1.2.1 la app está firmada con clave fija; futuras versiones se instalan encima sin desinstalar previo.
 
 ## Que hace
 
-- **Pantalla completa** (modo inmersivo, sin barras del sistema): el corral ocupa toda la pantalla y los botones flotan encima.
-- **Corral en 3D visto desde arriba**: perspectiva real dibujada con `Canvas` (sin librerias), con vallas de madera, suelo de tierra con paja, charco de barro, bebedero con agua, pradera con flores y una mariposa volando.
-- **La cerdita se mueve sola** por el corral: pasea, olisquea, se revuelca en el barro (se pone marron), va al bebedero a beber y lavarse, parpadea y mueve las orejas y el rabito. Esta hecha de esferas sombreadas con sombra en el suelo.
-- **Toques**: tocar la cerdita la hace saltar y oinkear (corazones y estrellas); tocar el suelo la lleva trotando hasta ahi; arrastrar gira la camara alrededor del corral (horizontal) o cambia la inclinacion (vertical).
-- **Dame de comer**: manzana, zanahoria y maiz caen desde arriba al corral; la cerdita corre a comerselos, suena el bocado y se llena la pancita (que se vacia poco a poco).
-- **Globos** que explotan con «PUM»: la cerdita celebra y se pone un lazo. Boton de dar vueltas con chillido.
-- **Sonido estereo**: los ruidos salen por el lado del corral donde esta la cerdita.
-- Pensado para una niña de 2 años: botones enormes, sin leer ni menus.
+Los cerditos juegan en un corral 3D visto desde arriba: amanecer, atardecer, luna, estrellas, farolillo, casita con puerta, tobogán, animales, sonido 3D posicional. Tocar el suelo, la cerdita camina allí; tocar a un animal hace que el cerdito corra a comerle. Botones para alimentar (manzana/zanahoria/maíz), tocar la cerdita (saltos y aplausos), cambiar día/noche, dar vueltas, etc.
 
-Los sonidos de `app/src/main/res/raw/` (oinks, olisqueo, «uiii», risita, ñam ñam, chapoteo, glu glu y «bup» de globo) se generan con `tools/generate_sounds.py`: voz de cerdito bebe de dibujos, aguda, corta y suave (fuente armonica con vibrato + formantes nasales), sin assets de terceros. Se reproducen con `SoundPool`.
+## Descargar
+
+- **v1.2.1 (firma fija):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.2.1/cerdito-jugueton-apk-infantil.apk
+- **v1.2.0 (debug):** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.2.0/cerdito-jugueton-apk-infantil.apk
+- **v1.1.0:** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.1.0/cerdito-jugueton-apk-infantil.apk
+- **v1.0.0:** https://github.com/HaaaZHaaaZ/apk-nativa-prueba/releases/download/godot-v1.0.0/cerdito-jugueton-apk-infantil.apk
+
+> **Importante:** 1.2.0 está firmada con clave debug temporal. Para instalar 1.2.1 hay que desinstalar 1.2.0 primero. A partir de 1.2.1, las actualizaciones se instalan encima.
 
 ## Compilar
 
