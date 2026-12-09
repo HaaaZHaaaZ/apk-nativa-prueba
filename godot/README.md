@@ -16,6 +16,12 @@ Versión 3D de la app, hecha con [Godot](https://godotengine.org) 4.7.2 (motor l
 - Sonidos tiernos (los mismos WAV de `tools/generate_sounds.py`) **posicionales en 3D**.
 - Pantalla completa inmersiva y vertical; botones grandes con emoji.
 
+## Estructura
+
+- `main.gd`: mundo 3D (corral, día/noche, cámara, comida, pelota, partículas) y reglas del juego.
+- `pig.gd`, `animal.gd`, `chick.gd`: cerditos, animales con modelo (oveja, vaca, caballo) y pollitos.
+- `ui.gd`: **toda la interfaz** (independiente). Se comunica con `main.gd` solo por señales (`feed`, `spin`, `balloon`, `toggle_day`, `recenter`) y funciones (`set_stars`, `set_belly`, `set_stats`, `say`, `set_night`, `show_focus`). Se puede rediseñar sin tocar el resto.
+
 ## Compilar
 
 En GitHub Actions: workflow `Godot Android` (rama `godot-3d`), sin Gradle; usa la plantilla oficial de Godot.

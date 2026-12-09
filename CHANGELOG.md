@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 (Godot 3D, rama godot-3d) - 2026-12-09
+
+- **Corral mas grande** (16 x 12): casita, tobogan, nido, barro y bebedero recolocados con mas espacio.
+- **Camara que sigue al animal tocado** (etiqueta con su nombre y boton ✕); a los 12 s sin tocar nada vuelve sola a la vista del corral. Boton 🏡 para volver al momento. El zoom con pellizco se recuerda.
+- **Interfaz nueva**: fuente redondeada Fredoka, tarjeta de la granja con avatar, estrellas que rebotan y pancita con carita, burbuja de mensajes animada, barra inferior con botones redondos y su nombre, globos con cuerda que flotan y explotan con confeti, botones ☀️/🌙 y 🏡.
+- **Graficos**: colinas al fondo, nubes que se mueven (y cambian de color con el dia), miles de briznas de hierba.
+- **Animaciones**: los cerditos se estiran al saltar y se aplastan un poco al caer.
+- **Arreglos**: las ovejas apoyan las patas en el suelo (se ajusta con los huesos de los pies); pollitos, ovejas y cerditos dejan de empujar contra obstaculos si no avanzan; la pelota ya no sale volando ni se queda en las esquinas (rueda suave hacia dentro cerca de la valla y tiene velocidad maxima).
+
 ## 1.2.1 (Godot 3D, rama godot-3d) - 2026-12-09
 
 - Primera version firmada con la **clave fija** del proyecto (secretos del repo): a partir de aqui cada version nueva se instala encima de la anterior sin desinstalar. Mismo contenido que la 1.2.0.

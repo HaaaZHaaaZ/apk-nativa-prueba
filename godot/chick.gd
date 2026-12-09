@@ -20,6 +20,8 @@ var slide_t := 0.0
 var hop := 0.0
 var t := 0.0
 var nest_spot := Vector3.ZERO
+var stuck_t := 0.0
+var last_pos := Vector3.ZERO
 
 var body: Node3D
 var head: Node3D
@@ -152,6 +154,7 @@ func _process(dt: float) -> void:
 		if action != "sleep":
 			if Vector2(position.x - nest_spot.x, position.z - nest_spot.z).length() > 0.3:
 				_move_towards(nest_spot, 1.4, dt)
+				main.keep_out_of_obstacles(self)
 				_animate(dt)
 				return
 			action = "sleep"
@@ -169,6 +172,16 @@ func _process(dt: float) -> void:
 		_animate(dt)
 		return
 
+	if has_target:
+		# si no avanza (algo en medio), busca otro sitio
+		stuck_t += dt
+		if stuck_t > 2.0:
+			if position.distance_to(last_pos) < 0.25:
+				has_target = false
+				idle_timer = 0.2
+				go_to(Vector3(randf_range(-4.0, 4.0), 0, randf_range(-2.0, 3.0)))
+			stuck_t = 0.0
+			last_pos = position
 	if has_target:
 		if _move_towards(target, 1.5, dt):
 			has_target = false
@@ -189,7 +202,7 @@ func _process(dt: float) -> void:
 				var behind: Vector3 = leader.position - Vector3(sin(leader.heading), 0, cos(leader.heading)) * 0.5
 				go_to(behind + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)))
 			else:
-				go_to(position + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5)))
+				go_to(position + Vector3(randf_range(-3.5, 3.5), 0, randf_range(-3.5, 3.5)))
 	main.keep_out_of_obstacles(self)
 
 	peep_timer -= dt

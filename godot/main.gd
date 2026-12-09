@@ -2,24 +2,24 @@ extends Node3D
 ## Cerdito Juguetón 3D: corral con luces y sombras reales, cámara orbital,
 ## comida que cae, barro, bebedero y UI grande para peques.
 
-const HX := 6.0
-const HZ := 4.5
-const MUD := Vector3(-3.0, 0, 1.6)
-const MUD_R := Vector2(1.9, 1.35)
+const HX := 8.0
+const HZ := 6.0
+const MUD := Vector3(-3.6, 0, 2.4)
+const MUD_R := Vector2(2.2, 1.5)
 # bebedero pegado a la valla del fondo: la pelota ya no se queda atascada detrás
-const TROUGH := Vector3(3.6, 0, 4.14)
+const TROUGH := Vector3(HX - 2.6, 0, HZ - 0.36)
 const TROUGH_HALF := Vector2(1.0, 0.32)
 # casita en la esquina (-X, -Z), pegada a la valla, puerta al frente (+Z)
-const HUT_MIN := Vector2(-6.0, -4.5)
-const HUT_MAX := Vector2(-2.8, -2.1)
-const DOOR_X := Vector2(-5.3, -3.5)
-const DOOR_OUT := Vector3(-4.4, 0, -1.25)
-const DOOR_IN := Vector3(-4.4, 0, -2.95)
-const HUT_SPOTS := [Vector3(-4.6, 0, -3.6), Vector3(-5.2, 0, -3.1), Vector3(-3.7, 0, -3.1), Vector3(-4.0, 0, -3.8)]
+const HUT_MIN := Vector2(-HX, -HZ)
+const HUT_MAX := Vector2(-HX + 4.2, -HZ + 3.0)
+const DOOR_X := Vector2(-HX + 1.2, -HX + 3.0)
+const DOOR_OUT := Vector3(-HX + 2.1, 0, -HZ + 3.9)
+const DOOR_IN := Vector3(-HX + 2.1, 0, -HZ + 2.0)
+const HUT_SPOTS := [Vector3(-HX + 2.1, 0, -HZ + 1.0), Vector3(-HX + 0.9, 0, -HZ + 1.9), Vector3(-HX + 3.3, 0, -HZ + 1.9), Vector3(-HX + 3.3, 0, -HZ + 0.85)]
 # tobogán: escalera en x≈0.6, rampa hacia +X
-const SLIDE_FOOT := Vector3(-0.35, 0, -2.6)
-const SLIDE_Z := -2.6
-const NEST := Vector3(-2.0, 0, -3.85)
+const SLIDE_FOOT := Vector3(-0.35, 0, -HZ + 1.9)
+const SLIDE_Z := -HZ + 1.9
+const NEST := Vector3(-2.6, 0, -HZ + 0.9)
 const DAY_LENGTH := 240.0   # segundos que dura un día entero (día + noche)
 const FOOD_VALUES := [20, 15, 25]
 const FOOD_NAMES := ["manzana", "zanahoria", "maíz"]
@@ -57,13 +57,19 @@ var roof_mat: StandardMaterial3D
 var stars_mm: MultiMeshInstance3D
 var star_mat: StandardMaterial3D
 var fireflies: Array[Node3D] = []
+var clouds: Array[Node3D] = []
+var cloud_mat: StandardMaterial3D
 var firefly_mat: StandardMaterial3D
-var daynight_btn: Button
 var camera: Camera3D
 var cam_target := Vector3(0, 0.4, 0)
 var yaw := PI / 2 + 0.3
 var pitch := 0.92
-var cam_dist := 12.8
+var cam_dist := 17.0
+var home_dist := 17.0          # distancia de la vista general del corral
+var focus_dist := 6.5          # distancia al seguir a un animal
+var focus: Node3D = null       # animal al que sigue la cámara
+var focus_timer := 0.0         # al llegar a 0 vuelve a la vista del corral
+const FOCUS_TIME := 12.0
 var yaw_vel := 0.0
 
 var foods: Array[Node3D] = []
@@ -89,15 +95,12 @@ var dragging := false
 var pinch_dist := 0.0
 
 # marcador
+var ui: CanvasLayer
 var stars := 0
 var oinks := 0
 var comidas := 0
 var juegos := 0
 var belly := 45.0
-var stars_label: Label
-var status_label: Label
-var stats_label: Label
-var belly_bar: ProgressBar
 var hunger_timer := 0.0
 
 # modo captura (solo para pruebas en el servidor)
@@ -141,6 +144,7 @@ func _ready() -> void:
 	_build_trough()
 	_build_decor()
 	_build_butterfly()
+	_build_scenery()
 	_build_hut()
 	_build_slide()
 	_build_nest()
@@ -226,8 +230,8 @@ func _spawn_animals() -> void:
 		a.target_height = k[2]
 		a.voice_pitch = k[3]
 		a.radius = 1.0
-		a.region = Rect2(-16.0, 3.0, 8.0, 6.0)
-		a.position = Vector3(randf_range(-15, -9), 0, randf_range(3.5, 8.5))
+		a.region = Rect2(-21.0, 4.0, 9.0, 7.0)
+		a.position = Vector3(randf_range(-20, -13), 0, randf_range(4.5, 10.5))
 		add_child(a)
 		farm.append(a)
 	# pollitos
@@ -448,7 +452,7 @@ func _build_environment() -> void:
 	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
-	sun.directional_shadow_max_distance = 45.0
+	sun.directional_shadow_max_distance = 60.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 	moon = DirectionalLight3D.new()
@@ -472,7 +476,7 @@ func _build_ground() -> void:
 	var straw := MultiMesh.new()
 	straw.transform_format = MultiMesh.TRANSFORM_3D
 	straw.mesh = _box(0.025, 0.012, 0.26)
-	straw.instance_count = 420
+	straw.instance_count = 750
 	for i in straw.instance_count:
 		var b := Basis(Vector3.UP, randf() * TAU)
 		straw.set_instance_transform(i, Transform3D(b, Vector3(randf_range(-HX + 0.2, HX - 0.2), 0.02, randf_range(-HZ + 0.2, HZ - 0.2))))
@@ -498,8 +502,8 @@ func _build_fence() -> void:
 	var wood := _noise_mat(Color(0.55, 0.34, 0.18), Color(0.7, 0.47, 0.27), 1.0, 0.3, 0.9)
 	var post := _box(0.2, 1.1, 0.2)
 	var cap := _cyl(0.0, 0.15, 0.14, 4)
-	var nx := 10
-	var nz := 8
+	var nx := 13
+	var nz := 10
 	var spots: Array[Vector3] = []
 	for i in nx + 1:
 		var x := -HX + i * (2 * HX / nx)
@@ -541,9 +545,9 @@ func _build_decor() -> void:
 	var trunk := _mat(Color(0.45, 0.3, 0.18), 0.9)
 	var leaves := [_mat(Color(0.25, 0.55, 0.2), 0.8), _mat(Color(0.32, 0.62, 0.24), 0.8), _mat(Color(0.2, 0.48, 0.2), 0.8)]
 	# árboles redonditos alrededor
-	var tree_spots := [Vector3(-9.5, 0, -7.0), Vector3(-10.5, 0, 1.0), Vector3(9.8, 0, -6.0), Vector3(10.2, 0, 3.6),
-		Vector3(-7.0, 0, 8.0), Vector3(4.5, 0, 8.6), Vector3(0.5, 0, -8.6), Vector3(-13.0, 0, -3.5), Vector3(13.0, 0, -0.5),
-		Vector3(-4.0, 0, -9.5), Vector3(8.0, 0, 8.5), Vector3(-12.0, 0, 6.0)]
+	var tree_spots := [Vector3(-12.5, 0, -9.0), Vector3(-14.0, 0, 1.0), Vector3(12.5, 0, -8.0), Vector3(13.0, 0, 4.6),
+		Vector3(-9.0, 0, 10.5), Vector3(5.5, 0, 11.0), Vector3(0.5, 0, -10.8), Vector3(-17.0, 0, -4.5), Vector3(16.5, 0, -0.5),
+		Vector3(-5.0, 0, -12.0), Vector3(10.5, 0, 10.5), Vector3(-23.0, 0, 12.5), Vector3(8.0, 0, -12.5), Vector3(-24.0, 0, 3.0)]
 	for p in tree_spots:
 		var s := randf_range(0.85, 1.25)
 		_add(_cyl(0.16 * s, 0.24 * s, 1.6 * s), trunk, p + Vector3(0, 0.8 * s, 0))
@@ -553,19 +557,19 @@ func _build_decor() -> void:
 	# arbustos
 	for i in 16:
 		var a := randf() * TAU
-		var r := randf_range(7.5, 11.0)
+		var r := randf_range(10.0, 14.0)
 		_add(_sphere(randf_range(0.35, 0.6)), leaves.pick_random(), Vector3(cos(a) * r * 1.2, 0.2, sin(a) * r), Vector3.ZERO, Vector3(1, 0.7, 1))
 	# flores (multimesh con colores)
 	var fm := MultiMesh.new()
 	fm.transform_format = MultiMesh.TRANSFORM_3D
 	fm.use_colors = true
 	fm.mesh = _sphere(0.07, 8)
-	fm.instance_count = 260
+	fm.instance_count = 380
 	var cols := [Color(1, 0.92, 0.25), Color(1, 1, 1), Color(1, 0.6, 0.75), Color(0.8, 0.6, 1.0), Color(1, 0.5, 0.3)]
 	for i in fm.instance_count:
 		var p := Vector3.ZERO
 		while true:
-			p = Vector3(randf_range(-15, 15), 0.07, randf_range(-12, 12))
+			p = Vector3(randf_range(-20, 20), 0.07, randf_range(-16, 16))
 			if absf(p.x) > HX + 0.5 or absf(p.z) > HZ + 0.5:
 				break
 		fm.set_instance_transform(i, Transform3D(Basis(), p))
@@ -683,6 +687,51 @@ func _build_nest() -> void:
 	_add(_cyl(0.35, 0.35, 0.04, 16), straw, NEST + Vector3(0, 0.03, 0), Vector3.ZERO, Vector3(1.0, 1, 0.8))
 
 
+## Paisaje: colinas al fondo, nubes que se mueven y matas de hierba alrededor del corral.
+func _build_scenery() -> void:
+	var hill_cols := [Color(0.34, 0.58, 0.26), Color(0.4, 0.64, 0.3), Color(0.3, 0.52, 0.24)]
+	for i in 9:
+		var a := i * TAU / 9.0 + randf_range(-0.2, 0.2)
+		var r := randf_range(48.0, 60.0)
+		var s := randf_range(14.0, 22.0)
+		var hill := _add(_sphere(1.0, 24), _mat(hill_cols[i % 3], 0.95), Vector3(cos(a) * r, -s * 0.55, sin(a) * r), Vector3.ZERO, Vector3(s * 1.6, s, s * 1.3))
+		hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cloud_mat = _mat(Color(1, 1, 1), 1.0)
+	for i in 9:
+		var c := Node3D.new()
+		c.position = Vector3(randf_range(-40, 40), randf_range(16, 24), randf_range(-35, 25))
+		add_child(c)
+		for k in 4:
+			var puff := _add(_sphere(randf_range(1.6, 2.6), 12), cloud_mat, Vector3(k * 1.9 - 2.8, randf_range(-0.3, 0.5), randf_range(-0.6, 0.6)), Vector3.ZERO, Vector3(1, 0.7, 1), c)
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		clouds.append(c)
+	# matas de hierba (muchas briznas en un solo dibujo)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var blade := PrismMesh.new()
+	blade.size = Vector3(0.14, 0.3, 0.05)
+	mm.mesh = blade
+	mm.instance_count = 2600
+	for i in mm.instance_count:
+		var p := Vector3.ZERO
+		while true:
+			p = Vector3(randf_range(-26, 26), 0.17, randf_range(-22, 22))
+			if absf(p.x) > HX + 0.4 or absf(p.z) > HZ + 0.4:
+				break
+		var sc := randf_range(0.7, 1.5)
+		var b := Basis(Vector3.UP, randf() * TAU).rotated(Vector3.RIGHT, randf_range(-0.25, 0.25)).scaled(Vector3(1, sc, 1))
+		mm.set_instance_transform(i, Transform3D(b, p + Vector3(0, (sc - 1.0) * 0.17, 0)))
+		mm.set_instance_color(i, Color(0.36, 0.62, 0.24).lerp(Color(0.58, 0.8, 0.34), randf()))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var gm := _mat(Color.WHITE, 0.9)
+	gm.vertex_color_use_as_albedo = true
+	mmi.material_override = gm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+
+
 ## Estrellas y luciérnagas (solo se ven de noche).
 func _build_night_sky() -> void:
 	star_mat = StandardMaterial3D.new()
@@ -717,7 +766,7 @@ func _build_night_sky() -> void:
 ## Pelota de colores que los cerditos empujan con el hocico.
 func _build_ball() -> void:
 	ball = Node3D.new()
-	ball.position = Vector3(1.5, 0.32, 1.5)
+	ball.position = Vector3(1.5, 0.32, 2.5)
 	add_child(ball)
 	_add(_sphere(0.32, 24), _mat(Color(0.95, 0.2, 0.25), 0.35), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, ball)
 	var band := TorusMesh.new()
@@ -828,67 +877,86 @@ func mud_drops(p: Vector3, k: float) -> void:
 
 
 func _step_ball(dt: float) -> void:
-	# empujones de los animales
+	const R := 0.32
+	# empujones de los animales (solo en el suelo y sin lanzarla por los aires)
 	for p in critters:
+		if p.action == "slide" or p.sleeping():
+			continue
 		var d := Vector3(ball.position.x - p.position.x, 0, ball.position.z - p.position.z)
-		var reach: float = 0.32 + p.radius * 0.9
-		if d.length() < reach and d.length() > 0.001:
-			var n := d.normalized()
-			ball.position += n * (reach - d.length())
-			ball_vel += n * maxf(1.5, p.speed * 1.6)
-			if randf() < 0.3:
-				ball_vel.y = 2.0
+		var reach: float = R + p.radius * 0.9
+		var l := d.length()
+		if l < reach and l > 0.001:
+			var n := d / l
+			# cerca de la valla, el empujón se desvía hacia el centro (no la arrinconan)
+			var near_x := absf(ball.position.x) > HX - 1.8
+			var near_z := absf(ball.position.z) > HZ - 1.8
+			if near_x or near_z:
+				var to_c := Vector3(-ball.position.x if near_x else 0.0, 0, -ball.position.z if near_z else 0.0).normalized()
+				n = (n + to_c * 1.6).normalized()
+			ball.position += n * (reach - l)
+			var push: float = maxf(1.2, p.speed * 1.5)
+			if ball_vel.dot(n) < push:
+				ball_vel += n * (push - maxf(ball_vel.dot(n), 0.0))
+	# gravedad y suelo: rebote pequeño, nunca sube más de lo que bajó
 	ball_vel.y -= 9.8 * dt
 	ball.position += ball_vel * dt
-	if ball.position.y < 0.32:
-		ball.position.y = 0.32
-		ball_vel.y = -ball_vel.y * 0.4 if absf(ball_vel.y) > 1.0 else 0.0
-	var fr := maxf(0.0, 1.0 - 1.4 * dt)
-	ball_vel.x *= fr
-	ball_vel.z *= fr
-	# rebote en la valla y en obstáculos
+	if ball.position.y <= R:
+		ball.position.y = R
+		ball_vel.y = -ball_vel.y * 0.3 if ball_vel.y < -1.5 else 0.0
+	# velocidad máxima y rozamiento
+	var flat := Vector2(ball_vel.x, ball_vel.z)
+	if flat.length() > 5.0:
+		flat = flat.normalized() * 5.0
+	flat *= maxf(0.0, 1.0 - 1.2 * dt)
+	# «suelo en cuenco»: cerca de la valla la pelota rueda suave hacia dentro, así no se queda en las esquinas
+	var edge := Vector2(HX - 1.4, HZ - 1.4)
+	if absf(ball.position.x) > edge.x:
+		flat.x -= signf(ball.position.x) * (absf(ball.position.x) - edge.x) * 7.0 * dt
+	if absf(ball.position.z) > edge.y:
+		flat.y -= signf(ball.position.z) * (absf(ball.position.z) - edge.y) * 7.0 * dt
+	ball_vel.x = flat.x
+	ball_vel.z = flat.y
+	# rebote en la valla
 	var lim := Vector2(HX - 0.4, HZ - 0.4)
 	if absf(ball.position.x) > lim.x:
 		ball.position.x = signf(ball.position.x) * lim.x
-		ball_vel.x = -ball_vel.x * 0.7
+		ball_vel.x = -ball_vel.x * 0.6
 	if absf(ball.position.z) > lim.y:
 		ball.position.z = signf(ball.position.z) * lim.y
-		ball_vel.z = -ball_vel.z * 0.7
+		ball_vel.z = -ball_vel.z * 0.6
+	# obstáculos (casita, bebedero, tobogán)
 	for o in obstacles:
 		var c: Vector3 = o[0]
-		var h: Vector2 = o[1] + Vector2(0.32, 0.32)
+		var h: Vector2 = o[1] + Vector2(R, R)
 		var lx := ball.position.x - c.x
 		var lz := ball.position.z - c.z
 		if absf(lx) < h.x and absf(lz) < h.y:
 			if h.x - absf(lx) < h.y - absf(lz):
 				ball.position.x = c.x + signf(lx) * h.x
-				ball_vel.x = -ball_vel.x * 0.7
+				ball_vel.x = absf(ball_vel.x) * signf(lx) * 0.6
 			else:
 				ball.position.z = c.z + signf(lz) * h.y
-				ball_vel.z = -ball_vel.z * 0.7
-	# rescate: si lleva rato quieta pegada a la valla o a un obstáculo, rueda sola hacia el centro
-	var stuck := absf(ball.position.x) > HX - 1.0 or absf(ball.position.z) > HZ - 1.0
+				ball_vel.z = absf(ball_vel.z) * signf(lz) * 0.6
+	# si se queda quieta dentro de la casita o pegada a algo, rueda sola (por el suelo) hacia el centro
+	var near_obstacle := false
 	for o in obstacles:
 		if absf(ball.position.x - o[0].x) < o[1].x + 0.9 and absf(ball.position.z - o[0].z) < o[1].y + 0.9:
-			stuck = true
-	if hut_inside(ball.position):
-		stuck = true
-	if Vector2(ball_vel.x, ball_vel.z).length() < 0.05 and stuck:
+			near_obstacle = true
+	var stuck := hut_inside(ball.position) or near_obstacle or absf(ball.position.x) > HX - 1.0 or absf(ball.position.z) > HZ - 1.0
+	var corner := absf(ball.position.x) > HX - 1.2 and absf(ball.position.z) > HZ - 1.2
+	if (Vector2(ball_vel.x, ball_vel.z).length() < 0.05 and stuck) or corner:
 		ball_idle += dt
 	else:
 		ball_idle = 0.0
-	if ball_idle > 6.0:
+	if ball_idle > (1.5 if corner else 4.0):
 		ball_idle = 0.0
-		var to_center := (Vector3(0.5, 0, 1.0) - ball.position)
-		to_center.y = 0
-		var dir := to_center.normalized()
-		if hut_inside(ball.position):
-			dir = (DOOR_OUT - ball.position).normalized()
-		ball_vel = dir * 4.0 + Vector3(0, 2.5, 0)
+		var goal := DOOR_OUT if hut_inside(ball.position) else Vector3(randf_range(-2.0, 2.0), 0, randf_range(0.0, 2.0))
+		var dir := Vector3(goal.x - ball.position.x, 0, goal.z - ball.position.z).normalized()
+		ball_vel = dir * 3.0
 	# que ruede: giro según la velocidad
 	var v := Vector3(ball_vel.x, 0, ball_vel.z)
 	if v.length() > 0.01:
-		ball.rotate(Vector3.UP.cross(v).normalized(), v.length() * dt / 0.32)
+		ball.rotate(Vector3.UP.cross(v).normalized(), v.length() * dt / R)
 
 
 func _step_day(dt: float) -> void:
@@ -927,6 +995,11 @@ func _step_day(dt: float) -> void:
 		var b: Vector3 = f.get_meta("base")
 		f.position = b + Vector3(sin(t * 0.7 + i) * 0.8, sin(t * 1.3 + i * 2.0) * 0.3, cos(t * 0.5 + i) * 0.8)
 	hut_lamp.light_energy = 1.6 * night_k
+	cloud_mat.albedo_color = Color(0.35, 0.38, 0.5).lerp(Color(1, 1, 1), day_k).lerp(Color(1.0, 0.8, 0.7), dusk * 0.5)
+	for c in clouds:
+		c.position.x += dt * 0.6
+		if c.position.x > 45.0:
+			c.position.x = -45.0
 	lamp_mat.emission_energy_multiplier = 3.0 * night_k
 	# tejado transparente si hay alguien en la casita
 	var someone_inside := false
@@ -943,8 +1016,8 @@ func _step_day(dt: float) -> void:
 		else:
 			_say("¡Buenos días! ☀️")
 			play_sfx("peeps", NEST, 0.0, 0.8)
-		if daynight_btn:
-			daynight_btn.text = "☀️" if night else "🌙"
+		if ui:
+			ui.set_night(night)
 
 
 func toggle_day_night() -> void:
@@ -992,6 +1065,39 @@ func _build_camera() -> void:
 	_update_camera()
 
 
+## Cámara: sigue al animal tocado y, pasado un rato sin tocar nada, vuelve suave al corral.
+func _follow_focus() -> void:
+	var dt := get_process_delta_time()
+	var want_target := Vector3(0, 0.4, 0)
+	var want_dist := home_dist
+	if focus != null and is_instance_valid(focus):
+		focus_timer -= dt
+		if focus_timer <= 0.0:
+			focus = null
+			if ui:
+				ui.show_focus("")
+		else:
+			want_target = focus.global_position + Vector3(0, 0.6, 0)
+			want_dist = focus_dist
+	var k := minf(1.0, dt * 2.5)
+	cam_target = cam_target.lerp(want_target, k)
+	cam_dist = lerpf(cam_dist, want_dist, minf(1.0, dt * 2.0))
+
+
+func set_focus(n: Node3D, label: String) -> void:
+	focus = n
+	focus_timer = FOCUS_TIME
+	if ui:
+		ui.show_focus(label)
+
+
+func clear_focus() -> void:
+	focus = null
+	focus_timer = 0.0
+	if ui:
+		ui.show_focus("")
+
+
 func _update_camera() -> void:
 	if look_at_point != Vector3.INF:
 		cam_target = look_at_point
@@ -1002,6 +1108,8 @@ func _update_camera() -> void:
 		cam_dist = 6.5
 		pitch = 0.45
 		yaw = pig.heading + 0.7
+	elif look_at_point == Vector3.INF:
+		_follow_focus()
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 	camera.position = cam_target + dir * cam_dist
 	camera.look_at(cam_target, Vector3.UP)
@@ -1030,12 +1138,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		if touches.size() >= 2:
 			var d := _pinch()
 			if pinch_dist > 0.0:
-				cam_dist = clampf(cam_dist * pinch_dist / maxf(d, 1.0), 6.0, 24.0)
+				var nd := clampf(cam_dist * pinch_dist / maxf(d, 1.0), 4.0, 32.0)
+				if focus != null:
+					focus_dist = nd
+					focus_timer = FOCUS_TIME
+				else:
+					home_dist = nd
+				cam_dist = nd
 			pinch_dist = d
 		else:
 			if not dragging and event.position.distance_to(touch_start) > 14.0:
 				dragging = true
 			if dragging:
+				if focus != null:
+					focus_timer = FOCUS_TIME
 				yaw -= event.relative.x * 0.008
 				yaw_vel = -event.relative.x * 0.008 * 60.0
 				pitch = clampf(pitch + event.relative.y * 0.004, 0.5, 1.35)
@@ -1071,6 +1187,7 @@ func _tap(screen: Vector2) -> void:
 			best = p
 	if best != null:
 		best.poke()
+		set_focus(best, _animal_name(best))
 		burst(best.global_position + Vector3(0, 1.4, 0), 7)
 		oinks += 1
 		stars += 1
@@ -1099,6 +1216,18 @@ func _tap(screen: Vector2) -> void:
 		for i in 6:
 			var a := i * TAU / 6.0
 			_spawn_sparkle(hit + Vector3(0, 0.05, 0), Vector3(cos(a) * 1.2, 0.8, sin(a) * 1.2), Color(1, 1, 1), 0.45)
+
+
+func _animal_name(a: Node3D) -> String:
+	if a == pig:
+		return "🐷 Mamá cerdita"
+	if babies.has(a):
+		return "🐽 Cerdito bebé %d" % (babies.find(a) + 1)
+	if chicks.has(a):
+		return "🐤 Pollito"
+	if "kind" in a:
+		return {"sheep": "🐑 Ovejita", "cow": "🐄 Vaca", "horse": "🐴 Caballo"}[a.kind]
+	return ""
 
 
 func _screen_radius(world: Vector3, r: float) -> float:
@@ -1323,158 +1452,14 @@ func _process(dt: float) -> void:
 
 # ===================================================================== interfaz
 
-func _round_style(bg: Color, border: Color, radius := 60) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
-	s.set_border_width_all(5)
-	s.set_corner_radius_all(radius)
-	s.shadow_color = Color(0, 0, 0, 0.25)
-	s.shadow_size = 6
-	s.shadow_offset = Vector2(0, 3)
-	return s
-
-
-func _big_button(text: String, bg: Color, border: Color, size := 140) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(size, size)
-	b.add_theme_font_size_override("font_size", int(size * 0.45))
-	b.add_theme_stylebox_override("normal", _round_style(bg, border, size))
-	b.add_theme_stylebox_override("hover", _round_style(bg, border, size))
-	b.add_theme_stylebox_override("pressed", _round_style(bg.darkened(0.12), border.darkened(0.2), size))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.focus_mode = Control.FOCUS_NONE
-	return b
-
-
 func _build_ui() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(root)
-
-	var safe := DisplayServer.get_display_safe_area()
-	var top_pad := 24 + maxi(0, safe.position.y) * 720 / maxi(1, DisplayServer.screen_get_size().x)
-
-	# --- arriba ---
-	var top := VBoxContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 20
-	top.offset_right = -20
-	top.offset_top = top_pad
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_theme_constant_override("separation", 10)
-	root.add_child(top)
-
-	var bar := PanelContainer.new()
-	var bar_style := _round_style(Color(1, 1, 1, 0.85), Color(1, 0.75, 0.85), 40)
-	bar_style.content_margin_left = 26
-	bar_style.content_margin_right = 26
-	bar_style.content_margin_top = 12
-	bar_style.content_margin_bottom = 12
-	bar.add_theme_stylebox_override("panel", bar_style)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	bar.add_child(row)
-	stars_label = Label.new()
-	stars_label.add_theme_font_size_override("font_size", 46)
-	stars_label.add_theme_color_override("font_color", Color(0.94, 0.42, 0.0))
-	row.add_child(stars_label)
-	var pig_icon := Label.new()
-	pig_icon.text = "🐷"
-	pig_icon.add_theme_font_size_override("font_size", 42)
-	row.add_child(pig_icon)
-	belly_bar = ProgressBar.new()
-	belly_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	belly_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	belly_bar.custom_minimum_size = Vector2(0, 30)
-	belly_bar.show_percentage = false
-	belly_bar.max_value = 100
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(1, 0.88, 0.92)
-	bg.set_corner_radius_all(15)
-	var fg := StyleBoxFlat.new()
-	fg.bg_color = Color(0.93, 0.25, 0.48)
-	fg.set_corner_radius_all(15)
-	belly_bar.add_theme_stylebox_override("background", bg)
-	belly_bar.add_theme_stylebox_override("fill", fg)
-	row.add_child(belly_bar)
-	daynight_btn = _big_button("🌙", Color(0.95, 0.95, 1.0), Color(0.5, 0.6, 0.95), 72)
-	daynight_btn.pressed.connect(toggle_day_night)
-	row.add_child(daynight_btn)
-
-	var status_panel := PanelContainer.new()
-	var st := _round_style(Color(1, 1, 1, 0.85), Color(1, 0.75, 0.85), 40)
-	st.content_margin_left = 30
-	st.content_margin_right = 30
-	st.content_margin_top = 8
-	st.content_margin_bottom = 8
-	status_panel.add_theme_stylebox_override("panel", st)
-	status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(status_panel)
-	status_label = Label.new()
-	status_label.text = "¡Hola! ¡Tócame! 🐷"
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_label.add_theme_font_size_override("font_size", 36)
-	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_label.add_theme_color_override("font_color", Color(0.68, 0.08, 0.34))
-	status_panel.add_child(status_label)
-
-	stats_label = Label.new()
-	stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stats_label.add_theme_font_size_override("font_size", 24)
-	stats_label.add_theme_color_override("font_color", Color.WHITE)
-	stats_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
-	stats_label.add_theme_constant_override("outline_size", 6)
-	top.add_child(stats_label)
-
-	# --- abajo ---
-	var bottom := VBoxContainer.new()
-	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.offset_bottom = -30
-	bottom.offset_left = 20
-	bottom.offset_right = -20
-	bottom.add_theme_constant_override("separation", 22)
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bottom)
-
-	var balloons := HBoxContainer.new()
-	balloons.alignment = BoxContainer.ALIGNMENT_CENTER
-	balloons.add_theme_constant_override("separation", 40)
-	balloons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.add_child(balloons)
-	var bcols := [[Color(1, 0.56, 0.75), Color(0.9, 0.33, 0.5), "rosa"],
-		[Color(1, 0.88, 0.3), Color(0.95, 0.7, 0.1), "amarillo"],
-		[Color(0.45, 0.75, 1.0), Color(0.2, 0.5, 0.9), "azul"]]
-	for i in bcols.size():
-		var c: Array = bcols[i]
-		var b := _big_button("★", c[0], c[1], 104)
-		b.add_theme_color_override("font_color", Color.WHITE)
-		b.pivot_offset = Vector2(52, 52)
-		b.pressed.connect(_pop_balloon.bind(b, c[2]))
-		balloons.add_child(b)
-		var tw := b.create_tween().set_loops()
-		tw.tween_property(b, "position:y", -12.0, 0.7 + i * 0.13).as_relative().set_trans(Tween.TRANS_SINE)
-		tw.tween_property(b, "position:y", 12.0, 0.7 + i * 0.13).as_relative().set_trans(Tween.TRANS_SINE)
-
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 24)
-	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.add_child(buttons)
-	for k in 3:
-		var fb := _big_button(FOOD_EMOJI[k], Color(1, 1, 1, 0.92), Color(0.96, 0.56, 0.7), 140)
-		fb.pressed.connect(_on_feed.bind(k))
-		buttons.add_child(fb)
-	var spin_b := _big_button("🌀", Color(1, 1, 1, 0.92), Color(0.5, 0.7, 0.95), 140)
-	spin_b.pressed.connect(_on_spin)
-	buttons.add_child(spin_b)
+	ui = preload("res://ui.gd").new()
+	add_child(ui)
+	ui.feed.connect(_on_feed)
+	ui.spin.connect(_on_spin)
+	ui.balloon.connect(_on_balloon)
+	ui.toggle_day.connect(toggle_day_night)
+	ui.recenter.connect(clear_focus)
 
 
 func _on_feed(kind: int) -> void:
@@ -1494,10 +1479,7 @@ func _on_spin() -> void:
 	_update_ui()
 
 
-func _pop_balloon(b: Button, color_name: String) -> void:
-	if b.disabled:
-		return
-	b.disabled = true
+func _on_balloon(color_name: String) -> void:
 	juegos += 1
 	stars += 1
 	play_ui("pop")
@@ -1507,20 +1489,14 @@ func _pop_balloon(b: Button, color_name: String) -> void:
 	burst(pig.global_position + Vector3(0, 1.4, 0), 10)
 	_say("¡PUM! ¡Globo %s!" % color_name)
 	_update_ui()
-	var tw := b.create_tween()
-	tw.tween_property(b, "scale", Vector2(0.05, 0.05), 0.13)
-	tw.tween_property(b, "modulate:a", 0.0, 0.01)
-	tw.tween_interval(1.8)
-	tw.tween_property(b, "modulate:a", 1.0, 0.01)
-	tw.tween_property(b, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func(): b.disabled = false)
 
 
 func _say(text: String) -> void:
-	status_label.text = text
+	if ui:
+		ui.say(text)
 
 
 func _update_ui() -> void:
-	stars_label.text = "⭐ %d" % stars
-	stats_label.text = "Oinks: %d - Comidas: %d - Juegos: %d" % [oinks, comidas, juegos]
-	belly_bar.value = belly
+	ui.set_stars(stars)
+	ui.set_stats(oinks, comidas, juegos)
+	ui.set_belly(belly)

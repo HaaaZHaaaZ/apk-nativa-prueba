@@ -27,6 +27,11 @@ var action_timer := 0.0
 var slide_t := 0.0
 var t := 0.0
 var current_anim := ""
+var skeleton: Skeleton3D
+var feet: Array[int] = []
+var grounded_frames := 0
+var stuck_t := 0.0
+var last_pos := Vector3.ZERO
 var model_yaw := 0.0         # los modelos de Quaternius miran hacia +Z, como nuestro rumbo
 
 
@@ -40,6 +45,13 @@ func _ready() -> void:
 		for n in anim.get_animation_list():
 			if n.ends_with("Walk") or n.ends_with("Idle") or n.ends_with("Run") or n.ends_with("WalkSlow"):
 				anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	for sk in model.find_children("*", "Skeleton3D", true, false):
+		skeleton = sk
+	if skeleton:
+		for i in skeleton.get_bone_count():
+			var bn := skeleton.get_bone_name(i)
+			if bn.ends_with("_end") and (bn.contains("Foot") or bn.contains("LowLeg")):
+				feet.append(i)
 	_fit_height.call_deferred()
 	heading = randf() * TAU
 	idle_timer = randf_range(0.5, 3.0)
@@ -59,6 +71,18 @@ func _fit_height() -> void:
 		var k := target_height / aabb.size.y
 		model.scale *= k
 		model.position.y -= (aabb.position.y - global_position.y) * k
+
+
+## Apoya las pezuñas en el suelo: mide dónde quedan los huesos de los pies y baja/sube el modelo.
+func _ground_feet() -> void:
+	if skeleton == null or feet.is_empty():
+		return
+	var min_y := INF
+	for i in feet:
+		var p := skeleton.global_transform * skeleton.get_bone_global_pose(i).origin
+		min_y = minf(min_y, p.y)
+	if min_y < INF:
+		model.position.y -= (min_y - global_position.y) - 0.02
 
 
 func _play(name: String, speed_scale := 1.0) -> void:
@@ -104,6 +128,11 @@ func go_to(p: Vector3, spd := 1.2) -> void:
 
 func _process(dt: float) -> void:
 	t += dt
+	# las primeras veces (y de vez en cuando) ajusta los pies al suelo
+	if grounded_frames < 30 or (action != "slide" and fmod(t, 2.0) < dt):
+		grounded_frames += 1
+		if action != "slide":
+			_ground_feet()
 	if action == "slide":
 		_slide_step(dt)
 		return
@@ -125,6 +154,13 @@ func _process(dt: float) -> void:
 		return
 
 	if has_target:
+		stuck_t += dt
+		if stuck_t > 2.5:
+			if position.distance_to(last_pos) < 0.3:
+				has_target = false
+				idle_timer = randf_range(0.3, 1.0)
+			stuck_t = 0.0
+			last_pos = position
 		var d := target - Vector3(position.x, 0, position.z)
 		var dist := d.length()
 		var diff := wrapf(atan2(d.x, d.z) - heading, -PI, PI)

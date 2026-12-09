@@ -26,6 +26,9 @@ var path: Array = []      # puntos intermedios (p. ej. la puerta de la casita)
 var bed := Vector3.ZERO   # sitio para dormir dentro de la casita
 var slide_t := 0.0
 var slide_tilt := 0.0
+var stuck_t := 0.0
+var land_squash := 0.0
+var last_pos := Vector3.ZERO
 var play_buddy: Node3D = null
 var idle_timer := 1.5
 var walk_phase := 0.0
@@ -321,6 +324,7 @@ func _think(dt: float) -> void:
 		if jump_y <= 0.0:
 			jump_y = 0.0
 			jump_v = 0.0
+			land_squash = 0.25  # aplastadito al caer
 	if spin_left > 0.0:
 		var s := minf(spin_left, dt * 9.0)
 		heading += s
@@ -348,6 +352,17 @@ func _think(dt: float) -> void:
 		return
 
 	if has_target:
+		stuck_t += dt
+		if stuck_t > 3.0:
+			if position.distance_to(last_pos) < 0.3 and target_kind == "bed" and main.hut_inside(position):
+				_arrived(null)  # no llega a su sitio exacto: duerme donde está, dentro de la casita
+			elif position.distance_to(last_pos) < 0.3 and target_kind != "food":
+				has_target = false
+				path.clear()
+				idle_timer = randf_range(0.3, 1.0)
+			stuck_t = 0.0
+			last_pos = position
+	if has_target:
 		if path.is_empty() and target_kind == "play" and is_instance_valid(play_buddy):
 			target = Vector3(play_buddy.position.x, 0, play_buddy.position.z)
 		elif path.is_empty() and target_kind == "ball":
@@ -369,6 +384,7 @@ func _think(dt: float) -> void:
 				"ball": arrive = 0.55
 				"mom": arrive = 1.3
 				"slide": arrive = 0.25
+				"bed": arrive = 0.7
 		if dist < arrive and not path.is_empty():
 			target = path.pop_front()
 		elif dist < arrive:
@@ -486,7 +502,7 @@ func _choose_next() -> void:
 				play_buddy = others.pick_random()
 				go_to(play_buddy.position, 2.6, "play")
 				return
-		if r < 0.55:
+		if r < 0.55 and absf(main.ball.position.x) < main.HX - 1.8 and absf(main.ball.position.z) < main.HZ - 1.8:
 			go_to(main.ball.position, 2.3, "ball")
 			return
 		if r < 0.65:
@@ -645,7 +661,13 @@ func _animate(dt: float) -> void:
 	if action == "shake":
 		body.rotation.z = sin(t * 45.0) * 0.35
 	var breath := 1.0 + sin(t * (1.4 if action == "sleep" else 2.4)) * (0.03 if action == "sleep" else 0.015)
-	body_pivot.scale = Vector3(breath, 1.0 / breath, 1.0)
+	var sq := 1.0
+	if land_squash > 0.0:
+		land_squash -= dt
+		sq = 1.0 - sin(land_squash / 0.25 * PI) * 0.16
+	elif jump_y > 0.05:
+		sq = 1.0 + minf(absf(jump_v) * 0.025, 0.12)  # estirado en el aire
+	body_pivot.scale = Vector3(breath / sqrt(sq), sq / breath, 1.0 / sqrt(sq))
 
 	for i in legs.size():
 		var phase := walk_phase + (0.0 if i == 0 or i == 3 else PI)
