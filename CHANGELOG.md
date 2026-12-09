@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 (Godot 3D, rama godot-3d) - 2026-12-09
+
+- Primera version firmada con la **clave fija** del proyecto (secretos del repo): a partir de aqui cada version nueva se instala encima de la anterior sin desinstalar. Mismo contenido que la 1.2.0.
+
 ## 1.2.0 (Godot 3D, rama godot-3d) - 2026-12-08
 
 - **Día y noche**: ciclo de 4 minutos con amanecer y atardecer anaranjados, luna, estrellas, luciérnagas y farolillo en la casita. Botón ☀️/🌙 para cambiar al momento.
