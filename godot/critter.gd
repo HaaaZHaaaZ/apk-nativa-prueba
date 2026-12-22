@@ -520,7 +520,7 @@ func _travel(dt: float) -> void:
 		to = task.to
 	var d := Vector3(to.x - position.x, 0, to.z - position.z)
 	var dist := d.length()
-	if dist < task.near or task.age > 11.0:
+	if dist < task.near or task.age > (24.0 if task.k == "go" else 12.0):
 		task = {}
 		return
 	var dir: Vector3 = main.steer(self, d / dist, to)

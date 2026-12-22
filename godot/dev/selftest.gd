@@ -15,7 +15,11 @@ func finger(i: int, p: Vector2, down: bool) -> void:
 func move(i: int, p: Vector2, v := Vector2.ZERO) -> void:
 	var e := InputEventScreenDrag.new(); e.index = i; e.position = p; e.velocity = v
 	get_viewport().push_input(e, true)
+## Lleva la cámara a ese punto y devuelve dónde se ve en pantalla.
 func at(p: Vector3) -> Vector2:
+	m.view = m._clamp_view(p); m.cam_at = m.view; m.pan_v = Vector3.ZERO; m._camera(0.0001)
+	return m.camera.unproject_position(p)
+func seen(p: Vector3) -> Vector2:
 	return m.camera.unproject_position(p)
 func tap(p: Vector2) -> void:
 	finger(0, p, true); await get_tree().process_frame; finger(0, p, false)
@@ -29,7 +33,7 @@ func carry(c: Critter, to: Vector3) -> void:
 	finger(1, p, true)
 	for i in 30:
 		await get_tree().process_frame
-		var g: Vector2 = at(Vector3(to.x, 1.35, to.z)) + Vector2(0, 34)
+		var g: Vector2 = seen(c.position + Vector3(1.2, 0.3, 0.6)) + Vector2(0, 34)
 		move(1, p.lerp(g, minf(1.0, i / 12.0)))
 	check(c.mode == Critter.Mode.HELD, "arrastrar " + c.kind)
 	c.position = Vector3(to.x, maxf(1.5, to.y), to.z); c.hold_vel = Vector3.ZERO
@@ -37,7 +41,7 @@ func carry(c: Critter, to: Vector3) -> void:
 	await get_tree().process_frame
 func sane(label: String) -> void:
 	for c: Critter in m.critters:
-		check(is_finite(c.position.x) and absf(c.position.x) < 11.5 and absf(c.position.z) < 15.5 and c.position.y > -0.6 and c.position.y < 7.0, "%s fuera de sitio (%s) %s modo %d" % [c.kind, label, c.position, c.mode])
+		check(is_finite(c.position.x) and absf(c.position.x) < 16.5 and absf(c.position.z) < 20.5 and c.position.y > -0.6 and c.position.y < 7.0, "%s fuera de sitio (%s) %s modo %d" % [c.kind, label, c.position, c.mode])
 	for b: RigidBody3D in m.balls:
 		check(absf(b.position.x) < World.HX + 1.0 and absf(b.position.z) < World.HZ + 1.0 and b.position.y > -0.5, "pelota fuera (%s) %s" % [label, b.position])
 func _ready() -> void:
@@ -56,8 +60,8 @@ func p_dedos() -> void:
 	check(m.stars > n, "tocar da estrella"); check(m.focus != null, "la cámara sigue al tocado")
 	await wait(0.4); await tap(at(c.global_position + Vector3(0, 0.8, 0))); await wait(0.25); await tap(at(c.global_position + Vector3(0, 0.8, 0)))
 	await wait(0.4); check(c.act == "giggle" or c.act == "spin" or c.taps >= 2, "cosquillas: %s %d" % [c.act, c.taps])
-	await wait(7.0)
-	m.focus = null; await wait(1.5)
+	await wait(2.0)
+	m.focus = null; m.zoom = 1.0; await wait(1.0)
 	await press("food"); await wait(0.2); check(m.foods.size() == 3, "botón comida: %d" % m.foods.size())
 	await press("bubbles"); await wait(3.0); check(m.fx.bubbles.size() >= 8, "botón burbujas")
 	var k: int = m.fx.bubbles.size(); await tap(at(m.fx.bubbles[0].n.position)); check(m.fx.bubbles.size() < k, "explotar burbuja")
@@ -67,11 +71,24 @@ func p_dedos() -> void:
 	await press("rain"); check(m.world.rain > 0.0, "botón lluvia")
 	var fl: int = m.world.flowers.size(); await wait(13.0); check(m.world.flowers.size() > fl, "la lluvia hace crecer flores")
 	await wait(4.0); check(m.world.bow_k > 0.3, "arcoíris")
-	check(m.foods.size() < 3, "se comen la comida: quedan %d" % m.foods.size())
-	fl = m.world.flowers.size(); await tap(at(Vector3(0.0, 0, 10.2))); await tap(at(Vector3(-0.9, 0, 9.6))); await tap(at(Vector3(1.9, 0, 10.4))); check(m.world.flowers.size() > fl, "plantar flor")
-	finger(0, Vector2(90, 1040), true); finger(1, Vector2(630, 1040), true); move(0, Vector2(70, 1010)); move(1, Vector2(660, 1070)); move(0, Vector2(20, 960)); check(m.zoom < 0.99, "pellizco"); finger(0, Vector2.ZERO, false); finger(1, Vector2.ZERO, false)
-	await press("home"); await wait(0.5); await press("home")
-	check(is_equal_approx(m.zoom, 1.0), "botón casa")
+	await wait(5.0); check(m.foods.size() < 3, "se comen la comida: %s %s" % [m.foods.map(func(f): return [f.position, f.get_meta("who"), f.get_meta("bites")]), m.critters.map(func(c): return [c.kind, c.act, c.task.get("k", ""), c.busy])])
+	fl = m.world.flowers.size(); await tap(at(Vector3(0.0, 0, 12.2))); await tap(at(Vector3(-3.0, 0, 11.6))); await tap(at(Vector3(2.6, 0, 11.4))); check(m.world.flowers.size() > fl, "plantar flor")
+	# deslizar con un dedo: la cámara recorre la granja y el suelo sigue al dedo
+	at(Vector3(0, 0, 11.5)); await get_tree().process_frame
+	var free_p := Vector2(360, 700); var v0: Vector3 = m.view; fl = m.world.flowers.size()
+	for c2 in m.critters: c2.position += Vector3(0, 0, -6) if c2.position.z > 8.0 else Vector3.ZERO
+	for b2 in m.balls + m.foods: b2.position = Vector3(0, 1, -3)
+	var g0: Vector3 = m.ray(free_p); finger(0, free_p, true)
+	for i in 14: move(0, free_p + Vector2(0, 14.0 * (i + 1))); await get_tree().process_frame
+	check(m.view.z < v0.z - 1.5, "deslizar mueve la cámara %.1f -> %.1f" % [v0.z, m.view.z])
+	check(g0.distance_to(m.ray(free_p + Vector2(0, 196))) < 0.9, "el suelo sigue al dedo (%.2f)" % g0.distance_to(m.ray(free_p + Vector2(0, 196))))
+	var vz: float = m.view.z; finger(0, free_p, false); await wait(0.6); check(m.view.z < vz - 0.2, "inercia al soltar"); check(m.world.flowers.size() == fl, "deslizar no planta flores")
+	vz = m.view.z; await wait(3.0); check(absf(m.view.z - vz) < 0.6, "la cámara se queda donde la dejas")
+	for q in [Vector3(99, 0, 99), Vector3(-99, 0, -99)]:
+		m.view = q; await wait(0.2); check(absf(m.view.x) <= World.HX and absf(m.view.z) <= World.HZ + 3.1, "límites de la cámara"); check(absf(m.view.x) > World.HX - 1.0, "se llega a las esquinas")
+	at(Vector3(0, 0, 11.5)); m.zoom = 1.0
+	finger(0, Vector2(300, 650), true); finger(1, Vector2(430, 650), true); move(0, Vector2(330, 650)); move(1, Vector2(400, 650)); move(0, Vector2(345, 650)); check(m.zoom > 1.05, "pellizco aleja %.2f" % m.zoom); finger(0, Vector2.ZERO, false); finger(1, Vector2.ZERO, false)
+	m.zoom = 1.0; await press("home"); check(m.zoom > 1.3, "botón casa: ver toda la granja"); await wait(1.0); await press("home"); check(is_equal_approx(m.zoom, 1.0), "botón casa: volver")
 	sane("dedos")
 func p_arrastre() -> void:
 	var W = m.world
@@ -90,7 +107,7 @@ func p_juguetes() -> void:
 	var n: int = m.foods.size(); m._toy("tree"); await wait(0.2); check(m.foods.size() == n + 3, "manzanas del árbol")
 	m._toy("hay0"); await wait(0.8); check(m.world.hay_guest.visible, "pollito en la paja")
 	m._toy("slide"); var u := false
-	for i in 80:
+	for i in 110:
 		await wait(0.1); u = u or m.slide_user != null
 	check(u, "el tobogán se usa al tocarlo")
 	m.visit_home("cow"); var ent := false
@@ -100,7 +117,7 @@ func p_juguetes() -> void:
 	m.stars = 13; m._star(); check(not m.gift.is_empty(), "llega un regalo"); await wait(5.5); m._open_gift(); await wait(2.6); check(m.critters.any(func(c): return c.hat != ""), "alguien estrena sombrero"); check(m.gift.is_empty(), "el regalo se va")
 	sane("juguetes")
 func p_noche() -> void:
-	m._on_button("day"); await wait(24.0)
+	m._on_button("day"); await wait(34.0)
 	var s: Array = m.critters.filter(func(c): return c.asleep)
 	check(s.size() >= 13, "duermen %d de 14: %s" % [s.size(), m.critters.filter(func(c): return not c.asleep).map(func(c): return [c.kind, c.position, c.mode, c.act, c.task, c.swim])])
 	for c in m.critters:

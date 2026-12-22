@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0 (Godot 3D, rama godot-3d) - 2026-12-22
+
+- **Camara libre**: deslizar un dedo recorre toda la granja (el suelo sigue al dedo, con inercia); dos dedos acercan, alejan y giran. Se queda donde se deja. El boton de la casita alterna entre ver toda la granja y volver al centro.
+- Al arrastrar un animal hacia el borde, la camara avanza sola para llevarlo adonde sea.
+- **Corral 2,4 veces mas grande** (24 x 32), ahora con pradera, plaza de arena y un camino hasta cada casa. Estanque y charco mas amplios.
+- Los animales se ven mucho mas grandes en pantalla.
+- La comida, las burbujas, las pelotas y los regalos aparecen donde mira la camara.
+- Al tocar una casa o el tobogan, los animales vienen corriendo.
+- Deslizar ya no planta flores: se plantan con un toque.
+
 ## 2.1.0 (Godot 3D, rama godot-3d) - 2026-12-22
 
 - **Una casa para cada especie**, con diseño propio: cerditos, vaca (tejado a manchas), gallina y pollitos, oveja (tejado de lana), caballo (estrellas), pato (junto al estanque), conejo (madriguera) y perrito (hueso).

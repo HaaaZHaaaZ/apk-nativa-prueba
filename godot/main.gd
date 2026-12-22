@@ -27,14 +27,15 @@ var food_i := 0
 var gift := {}
 var t := 0.0
 var idle := 0.0
-var lure := Vector3.INF
 
 # cámara
-var fit_d := 26.0
-var fit_z := 0.0
+var fit_d := 50.0              # distancia a la que cabe el corral entero
+var near_d := 24.0             # distancia normal de juego
 var yaw := 0.0
-var zoom := 1.0
-var cam_at := Vector3.ZERO
+var zoom := 1.0                # 1 = normal; se amplía hasta ver toda la granja
+var view := Vector3(0, 0, 3.0) # punto del suelo que mira la cámara (se mueve con el dedo)
+var pan_v := Vector3.ZERO      # inercia al soltar
+var cam_at := Vector3(0, 0, 3.0)
 var cam_d := 60.0
 var focus: Critter = null
 var focus_t := 0.0
@@ -87,6 +88,13 @@ func _ready() -> void:
 	_load()
 	if opts.has("play") or (shot != "" and not opts.has("cover")):
 		start(true)
+	if opts.has("look"):
+		var q: PackedStringArray = opts.look.split(",")
+		view = Vector3(float(q[0]), 0, float(q[1]))
+		cam_at = view
+	if opts.has("zoom"):
+		zoom = fit_d / near_d
+		view = Vector3.ZERO
 	if opts.has("night"):
 		night = true
 		world.day_k = 0.0
@@ -120,10 +128,10 @@ func _demo(what: String) -> void:
 
 
 func _cast() -> void:
-	var cast := [["pig", Vector3(0.6, 0, 1.6)], ["piglet", Vector3(-0.9, 0, 2.8)], ["piglet_spot", Vector3(1.9, 0, 3.0)], ["piglet", Vector3(-0.2, 0, 4.2)],
-		["sheep", Vector3(-2.0, 0, -3.4)], ["cow", Vector3(1.7, 0, -1.8)], ["pony", Vector3(-3.0, 0, 5.6)],
-		["hen", Vector3(1.0, 0, 5.6)], ["chick", Vector3(1.7, 0, 6.3)], ["chick", Vector3(0.6, 0, 6.6)], ["chick", Vector3(2.2, 0, 5.4)],
-		["duck", World.POND + Vector3(0.4, 0, 0.4)], ["bunny", Vector3(-1.8, 0, 5.6)], ["puppy", Vector3(-0.6, 0, -0.6)]]
+	var cast := [["pig", Vector3(0.4, 0, 3.4)], ["piglet", Vector3(-1.7, 0, 5.2)], ["piglet_spot", Vector3(2.5, 0, 5.4)], ["piglet", Vector3(-0.2, 0, 7.4)],
+		["sheep", Vector3(-2.6, 0, 0.2)], ["cow", Vector3(2.8, 0, 0.3)], ["pony", Vector3(-3.0, 0, -4.2)],
+		["hen", Vector3(1.6, 0, 8.6)], ["chick", Vector3(2.6, 0, 9.2)], ["chick", Vector3(0.9, 0, 9.6)], ["chick", Vector3(3.0, 0, 8.0)],
+		["duck", World.POND + Vector3(0.4, 0, 0.4)], ["bunny", Vector3(-2.6, 0, 8.4)], ["puppy", Vector3(0.3, 0, -1.6)]]
 	var n := {}
 	for c in cast:
 		var k: Critter = make_critter(c[0])
@@ -255,11 +263,13 @@ func _push_out(c: Critter, at: Vector3, r: float) -> void:
 		c.position += d / l * (r - l)
 
 
-## Un sitio libre al azar por el que pasear.
-func spot() -> Vector3:
-	for i in 20:
-		var p := Vector3(randf_range(-6.2, 6.2), 0, randf_range(-7.0, 10.0))
-		if world.zone_free(p) and zone_at(p) == "" and p.distance_to(World.HAY) > 1.4 and p.distance_to(World.HAY2) > 1.4 and p.distance_to(World.TREE) > 1.2:
+## Un sitio libre por el que pasear: cerca de `from`, y a menudo a la vista del niño.
+func spot(from := Vector3.INF) -> Vector3:
+	var c := cam_at if from == Vector3.INF or randf() < 0.45 else from
+	for i in 30:
+		var r := 5.0 + i * 0.25
+		var p := Vector3(clampf(c.x + randf_range(-r, r), -World.HX + 1.2, World.HX - 1.2), 0, clampf(c.z + randf_range(-r, r) * 1.2, -World.HZ + 1.5, World.HZ - 1.2))
+		if world.zone_free(p) and world.home_near(p, 1.3) == "" and zone_at(p) == "" and p.distance_to(World.HAY) > 1.6 and p.distance_to(World.HAY2) > 1.6 and p.distance_to(World.TREE) > 1.3:
 			return p
 	return Vector3(0, 0, 2)
 
@@ -417,7 +427,7 @@ func _remove_food(f: RigidBody3D) -> void:
 
 func nearest_food(c: Critter):
 	var best = null
-	var bd := 14.0
+	var bd := 17.0
 	for f in foods:
 		if t - f.get_meta("born") < 0.8 or f.get_meta("who") >= 3 or zone_at(f.position) in ["pond", "tramp"]:
 			continue
@@ -469,7 +479,7 @@ func _physics_process(dt: float) -> void:
 	for b in balls + foods:
 		var p := b.position
 		if absf(p.x) > World.HX + 1.2 or absf(p.z) > World.HZ + 1.2 or p.y < -2.0 or p.y > 16.0:
-			b.position = Vector3(0, 3, 2)
+			b.position = Vector3(cam_at.x * 0.7, 3, cam_at.z * 0.7)
 			b.linear_velocity = Vector3.ZERO
 			continue
 		if not b.freeze and p.y < 0.75:
@@ -559,11 +569,11 @@ func _press(p: Vector2) -> Dictionary:
 		if b.t > 0.2 and _hit(b.n.position, b.s * 0.55, p, 44.0) < 1.0:
 			fx.pop(b)
 			_star()
-			return {mode = "bubble"}
+			return {mode = "bubble", moved = true}
 	# 2) regalo
 	if not gift.is_empty() and _hit(gift.n.position + Vector3(0, 0.6, 0), 1.1, p, 80.0) < 1.0:
 		_open_gift()
-		return {mode = "none"}
+		return {mode = "none", moved = true}
 	# 3) animales: gana el más centrado bajo el dedo
 	var best: Critter = null
 	var bd := INF
@@ -586,34 +596,39 @@ func _press(p: Vector2) -> Dictionary:
 		_star()
 		_buzz()
 		return {mode = "critter", obj = best}
-	# 5) juguetes del decorado
+	# 5) todo lo demás: si suelta sin mover es un toque; si desliza, mueve la cámara
+	pan_v = Vector3.ZERO
+	return {mode = "ground", moved = false, time = t}
+
+
+## Toque corto en un juguete, una casa, el agua o el suelo.
+func _tap_world(p: Vector2) -> void:
 	for q in [[world.tractor.position + Vector3(0, 1.0, 0), 1.3, "tractor"], [world.cart.position + Vector3(0, 0.6, 0), 0.9, "tractor"],
-			[World.TREE + Vector3(0, 2.4, 0), 1.35, "tree"], [World.BARN + Vector3(0, 2.0, 1.0), 2.3, "barn"], [World.HAY + Vector3(0, 0.6, 0), 0.75, "hay0"], [World.HAY2 + Vector3(0, 0.6, 0), 0.75, "hay1"],
+			[World.TREE + Vector3(0, 2.4, 0), 1.35, "tree"], [World.BARN + Vector3(0, 2.0, 1.0), 2.3, "barn"], [World.HAY + Vector3(0, 0.6, 0), 0.8, "hay0"], [World.HAY2 + Vector3(0, 0.6, 0), 0.8, "hay1"],
 			[World.TRAMP + Vector3(0, 0.45, 0), 1.2, "tramp"], [World.SLIDE + Vector3(0, 1.0, 0.3), 1.2, "slide"]]:
 		if _hit(q[0], q[1], p) < 1.0:
 			_toy(q[2])
 			_star()
 			_buzz()
-			return {mode = "none"}
+			return
 	for k in World.HOMES:
 		var hm: Dictionary = World.HOMES[k]
 		if _hit(hm.at + Vector3(0, 1.2, 0.2), hm.hx * 0.95, p) < 1.0:
 			visit_home(k)
 			_star()
 			_buzz()
-			return {mode = "none"}
-	# 6) agua y suelo
+			return
 	var g := ray(p)
-	if g != Vector3.INF:
-		if zone_at(g) == "pond":
-			splash(g, 1.0)
-			_star()
-		elif zone_at(g) == "mud":
-			splash(g, 0.8, true)
-		elif g.length() < 28.0:
-			world.plant(g)
-			_star()
-	return {mode = "ground", last = g}
+	if g == Vector3.INF:
+		return
+	match zone_at(g):
+		"pond": splash(g, 1.0)
+		"mud": splash(g, 0.8, true)
+		_: world.plant(g)
+	_star()
+	for c in critters:       # los pequeños que están cerca vienen a ver qué pasa
+		if c.small() and c.free_to_play() and c.position.distance_to(g) < 5.0 and randf() < 0.6:
+			c.go(g, 1.3, 0.9).act_for("sniff", 0.9)
 
 
 func _drag(f: Dictionary) -> void:
@@ -627,8 +642,12 @@ func _drag(f: Dictionary) -> void:
 		var d := a.distance_to(b)
 		var an := (b - a).angle()
 		if pinch > 0.0:
-			zoom = clampf(zoom * pinch / maxf(d, 1.0), 0.38, 1.15)
-			yaw = clampf(yaw + angle_difference(pinch_a, an), -1.1, 1.1)
+			zoom = clampf(zoom * pinch / maxf(d, 1.0), 0.5, fit_d / near_d)
+			yaw = clampf(yaw + angle_difference(pinch_a, an), -1.2, 1.2)
+		for g in grounds:
+			g.moved = true
+			g.from = g.at
+		focus = null
 		pinch = d
 		pinch_a = an
 		return
@@ -646,20 +665,34 @@ func _drag(f: Dictionary) -> void:
 				if b.t > 0.2 and _hit(b.n.position, b.s * 0.55, f.at, 40.0) < 1.0:
 					fx.pop(b)
 		"ground":
-			var g := ray(f.at)
-			if g != Vector3.INF and f.last != Vector3.INF and g.distance_to(f.last) > 0.85:
-				f.last = g
-				if zone_at(g) == "pond":
-					splash(g, 0.5)
-				elif g.length() < 28.0:
-					world.plant(g)
-				# los animalitos siguen al dedo
-				if absf(g.x) < World.HX and absf(g.z) < World.HZ:
-					lure = g
-					for c in critters:
-						if c.small() and c.position.distance_to(g) < 5.5 and (c.free_to_play() or (c.task.get("lure", false))):
-							c.tasks.clear()
-							c.task = {k = "go", to = g + Vector3(randf_range(-0.7, 0.7), 0, randf_range(-0.7, 0.7)), spd = 1.35, near = 0.5, age = 0.0, lure = true}
+			if not f.moved and f.at.distance_to(f.from) < 20.0:
+				return
+			if not f.moved:
+				f.moved = true
+				f.from = f.at
+				return
+			_pan(f.from, f.at)
+			f.from = f.at
+
+
+## El suelo se queda «pegado» al dedo, como al mover un mapa.
+func _pan(a: Vector2, b: Vector2) -> void:
+	var ga := ray(a)
+	var gb := ray(b)
+	if ga == Vector3.INF or gb == Vector3.INF:
+		return
+	focus = null
+	var d := (ga - gb).limit_length(4.0)
+	pan_v = pan_v.lerp(d / maxf(get_process_delta_time(), 0.008), 0.35).limit_length(26.0)
+	view = _clamp_view(view + d)
+	cam_at = view
+	camera.global_transform = _cam_xf(cam_at, cam_d, yaw, _pitch_now())
+
+
+## Hasta dónde puede ir la cámara: cuanto más lejos está, más se queda en el centro.
+func _clamp_view(v: Vector3) -> Vector3:
+	var k := clampf((fit_d - near_d * zoom) / maxf(fit_d - near_d, 1.0), 0.0, 1.0)
+	return Vector3(clampf(v.x, -World.HX * k, World.HX * k), 0, clampf(v.z, -(World.HZ + 3.0) * k, (World.HZ + 0.5) * k))
 
 
 func _carry(f: Dictionary) -> void:
@@ -671,7 +704,9 @@ func _carry(f: Dictionary) -> void:
 
 
 func _lift(f: Dictionary) -> void:
-	if f.mode == "critter" and f.obj.mode == Critter.Mode.HELD:
+	if f.mode == "ground" and not f.moved:
+		_tap_world(f.at)
+	elif f.mode == "critter" and f.obj.mode == Critter.Mode.HELD:
 		f.obj.release(f.obj.hold_vel)
 	elif f.mode == "body" and is_instance_valid(f.obj):
 		f.obj.gravity_scale = 1.0
@@ -693,7 +728,7 @@ func _toy(n: String) -> void:
 			var l := critters.filter(func(c: Critter) -> bool: return c.free_to_play() and c.kind != "cow")
 			l.sort_custom(func(a: Critter, b: Critter) -> bool: return a.position.distance_to(World.SLIDE) < b.position.distance_to(World.SLIDE))
 			for i in mini(3, l.size()):
-				director.send_to_slide(l[i], i * 1.4)
+				director.send_to_slide(l[i], i * 1.4, 2.3)
 
 
 ## Tocar una casa: sus dueños corren a meterse, saludan por el tejado abierto y vuelven a salir.
@@ -704,17 +739,26 @@ func visit_home(k: String) -> void:
 		if c.home == k and c.mode == Critter.Mode.FREE and not c.swim and not c.asleep:
 			c.stop_all()
 			c.busy = true
-			c.enter_home(1.35)
+			c.enter_home(2.3)
 			c.call_fn(func() -> void: c.say(0.9))
 			c.call_fn(c.look_at_camera).act_for("wave", 1.6).go(spot(), 1.1, 0.5)
 			c.call_fn(func() -> void: c.busy = false)
+
+
+## Lleva un punto a un sitio libre dentro del corral.
+func _in_pen(p: Vector3) -> Vector3:
+	var q := Vector3(clampf(p.x, -World.HX + 1.5, World.HX - 1.5), 0, clampf(p.z, -World.HZ + 1.5, World.HZ - 1.5))
+	var k := World.home_near(q, 0.6)
+	if k != "":
+		q.z = World.HOMES[k].at.z + World.HOMES[k].hz + 1.2
+	return q
 
 
 func _invite(at: Vector3, n: int) -> void:
 	var l := critters.filter(func(c: Critter) -> bool: return c.free_to_play() and c.small())
 	l.sort_custom(func(a: Critter, b: Critter) -> bool: return a.position.distance_to(at) < b.position.distance_to(at))
 	for c: Critter in l.slice(0, n):
-		c.go(at, 1.4, 0.2)
+		c.go(at, 2.0, 0.2)
 
 
 func _buzz() -> void:
@@ -749,21 +793,21 @@ func _on_button(n: String) -> void:
 			ui.set_food(food_i)
 			Sfx.ui("pick", 0.8)
 			for i in 3:
-				drop_food(k, Vector3(randf_range(-2.6, 2.4), 6.5 + i * 1.1, randf_range(1.2, 5.6)))
+				drop_food(k, _in_pen(cam_at + Vector3(randf_range(-2.6, 2.6), 0, randf_range(-2.0, 3.0))) + Vector3(0, 6.5 + i * 1.1, 0))
 			for c in critters:
 				if c.free_to_play():
-					c.glance(Vector3(0, 5, 3), 1.2)
+					c.glance(cam_at + Vector3(0, 5, 0), 1.2)
 			_star()
 		"bubbles":
 			Sfx.ui("whoosh", 0.8)
-			fx.blow(12, Vector3(0, 0.8, 1.5))
+			fx.blow(12, cam_at + Vector3(0, 0.8, 0.5))
 			_star()
 		"ball":
 			Sfx.ui("boing", 0.7)
 			var b: RigidBody3D = add_ball(Vector3.ZERO) if balls.size() < 4 else balls.pick_random()
-			b.position = Vector3(randf_range(-2, 2), 5.5, 3.5)
+			b.position = _in_pen(cam_at + Vector3(randf_range(-2, 2), 0, 1.0)) + Vector3(0, 5.5, 0)
 			b.linear_velocity = Vector3(randf_range(-2, 2), 0, randf_range(-2.5, 0))
-			_invite(Vector3(0, 0, 3), 3)
+			_invite(_in_pen(cam_at), 3)
 			_star()
 		"music":
 			_party()
@@ -786,9 +830,12 @@ func _on_button(n: String) -> void:
 				elif not night:
 					c.busy = false
 		"home":
+			# alterna entre ver toda la granja y volver al centro
 			focus = null
-			zoom = 1.0
 			yaw = 0.0
+			pan_v = Vector3.ZERO
+			view = Vector3(0, 0, 3.0)
+			zoom = 1.0 if zoom > 0.9 * fit_d / near_d else fit_d / near_d
 			Sfx.ui("whoosh", 0.5)
 		"mute":
 			sfx.set_muted(not sfx.muted)
@@ -799,7 +846,7 @@ func _on_button(n: String) -> void:
 func _party() -> void:
 	party = 13.0
 	Sfx.ui("fanfare", 0.7)
-	fx.confetti(Vector3(0, 0.6, 2.0), 40)
+	fx.confetti(cam_at + Vector3(0, 0.6, 0), 40)
 	for c in critters:
 		if c.mode == Critter.Mode.FREE and not c.swim and not c.asleep and c.act != "roll":
 			c.stop_all()
@@ -835,7 +882,7 @@ func _send_gift() -> void:
 		b.rotation.z = -(i - 1) * 0.25
 		n.add_child(b)
 	add_child(n)
-	n.position = Vector3(randf_range(-1.2, 1.2), 11, 3.4)
+	n.position = _in_pen(cam_at + Vector3(randf_range(-1.2, 1.2), 0, 1.0)) + Vector3(0, 11, 0)
 	gift = {n = n, box = g, t = 0.0, down = false}
 	Sfx.ui("sparkle", 1.0)
 
@@ -942,38 +989,22 @@ func _focus(c: Critter) -> void:
 	ui.name_card(c.def.name)
 
 
-## Distancia a la que el corral entero cabe entre los botones, en cualquier pantalla.
+## Distancias de la cámara según la pantalla: la normal y la que deja ver toda la granja.
 func _fit_camera() -> void:
 	var vs := get_viewport().get_visible_rect().size
-	var wide := vs.x > vs.y
-	var top := 120.0 if wide else 235.0
-	var bottom := vs.y - (120.0 if wide else 178.0)
-	var pitch := _pitch()
-	fit_d = 70.0
-	for d10 in range(200, 700, 5):
-		var d := d10 / 10.0
-		var z := 0.0
-		var a := INF
-		var b := -INF
-		var side := 0.0
-		for k in 5:
-			camera.global_transform = _cam_xf(Vector3(0, 0, z), d, 0.0, pitch)
-			a = camera.unproject_position(Vector3(0, 1.0, -World.HZ)).y
-			b = camera.unproject_position(Vector3(0, 0.2, World.HZ)).y
-			var mid := (a + b) / 2.0 - (top + bottom) / 2.0
-			z += mid * d * 0.0011 * (720.0 / minf(vs.x, vs.y))
-		side = camera.unproject_position(Vector3(World.HX, 0.5, World.HZ - 1.5)).x
-		var ok_v := (b - a) < (bottom - top) * (1.22 if wide else 1.04)
-		if side < vs.x + 6.0 and ok_v:
-			fit_d = d
-			fit_z = z
-			break
-	cam_at = Vector3(0, 0, fit_z)
+	var asp := vs.x / vs.y
+	var tv := tan(deg_to_rad(camera.fov) / 2.0)
+	near_d = clampf(6.6 / (tv * asp), 17.0, 29.0) if asp < 1.0 else 19.0
+	fit_d = maxf((World.HX + 1.0) / (tv * asp), (World.HZ * sin(_pitch()) + 2.5) / (tv * 0.74)) + 3.0
 
 
 func _pitch() -> float:
 	var vs := get_viewport().get_visible_rect().size
 	return 0.72 if vs.x > vs.y else 0.80
+
+
+func _pitch_now() -> float:
+	return _pitch() + 0.20 * clampf((cam_d - near_d) / maxf(fit_d - near_d, 1.0), -0.6, 1.0)
 
 
 func _cam_xf(at: Vector3, d: float, y: float, pitch: float) -> Transform3D:
@@ -984,31 +1015,35 @@ func _cam_xf(at: Vector3, d: float, y: float, pitch: float) -> Transform3D:
 func _camera(dt: float) -> void:
 	if not started:
 		var a := t * 0.12
-		camera.global_transform = _cam_xf(Vector3(0, 1.6, 1.0), 12.0, sin(a) * 0.6, 0.30)
+		camera.global_transform = _cam_xf(Vector3(0, 1.6, 5.4), 12.0, sin(a) * 0.6, 0.30)
 		return
 	intro = minf(1.0, intro + dt / 2.6)
-	var at := Vector3(0, 0, fit_z)
-	var d := fit_d * zoom
-	if zoom < 0.98 and focus == null:
-		at = cam_at.lerp(at, smoothstep(0.5, 1.0, zoom))
+	var d := near_d * zoom
+	# arrastrando un animal hacia el borde, la cámara avanza sola
+	var vs := get_viewport().get_visible_rect().size
+	for k in fingers:
+		var f: Dictionary = fingers[k]
+		if f.mode == "critter" and f.obj.mode == Critter.Mode.HELD:
+			var e := Vector2(signf(f.at.x - vs.x / 2.0) * smoothstep(0.34, 0.48, absf(f.at.x / vs.x - 0.5)), signf(f.at.y - vs.y / 2.0) * smoothstep(0.30, 0.44, absf(f.at.y / vs.y - 0.5)))
+			view += (Vector3(cos(yaw), 0, -sin(yaw)) * e.x + Vector3(sin(yaw), 0, cos(yaw)) * e.y) * 9.0 * dt
+	if fingers.is_empty() and pan_v.length() > 0.05:      # inercia
+		view += pan_v * dt
+		pan_v *= exp(-4.5 * dt)
 	if focus:
 		focus_t -= dt
+		view = view.lerp(Vector3(focus.global_position.x, 0, focus.global_position.z), minf(1.0, dt * 3.0))
+		d = minf(d, near_d * 0.74)
 		if focus_t <= 0.0:
-			focus = null
-		else:
-			at = focus.global_position * 0.82 + Vector3(0, 0.6, 0) + Vector3(0, 0, fit_z) * 0.1
-			d = minf(d, fit_d * 0.48)
-	var k := minf(1.0, dt * 2.3)
-	cam_at = cam_at.lerp(at, k)
-	cam_d = lerpf(cam_d, d, k) if intro >= 1.0 else cam_d
+			focus = null                        # se queda donde está: no salta de vuelta
+	view = _clamp_view(view)
+	cam_at = cam_at.lerp(view, minf(1.0, dt * 7.0))
+	cam_d = lerpf(cam_d, d, minf(1.0, dt * 3.0)) if intro >= 1.0 else d
 	var e := intro * intro * (3.0 - 2.0 * intro)
 	if intro < 1.0:
-		camera.global_transform = _cam_xf(Vector3(0, 1.6, 1.0).lerp(at, e), lerpf(12.0, d, e), sin(t * 0.12) * 0.6 * (1.0 - e), lerpf(0.30, _pitch(), e))
-		cam_at = at
-		cam_d = d
+		camera.global_transform = _cam_xf(Vector3(0, 1.6, 5.4).lerp(cam_at, e), lerpf(12.0, d, e), sin(t * 0.12) * 0.6 * (1.0 - e), lerpf(0.30, _pitch(), e))
 	else:
-		camera.global_transform = _cam_xf(cam_at, cam_d, yaw + sin(t * 0.25) * 0.012, _pitch() - 0.10 * (1.0 - cam_d / fit_d))
-	ui.set_home(focus != null or zoom < 0.95 or absf(yaw) > 0.1)
+		camera.global_transform = _cam_xf(cam_at, cam_d, yaw, _pitch_now())
+	ui.set_home(true)
 
 
 # ===================================================================== bucle

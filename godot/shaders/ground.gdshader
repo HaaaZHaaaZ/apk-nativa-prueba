@@ -4,11 +4,14 @@ render_mode diffuse_lambert_wrap, specular_schlick_ggx;
 uniform vec2 pen = vec2(6.4, 8.0);
 uniform vec4 pond;   // x, z, radio, -
 uniform vec4 mudp;   // x, z, rx, rz
+uniform vec4 plaza; // x, z, rx, rz
+uniform vec4 doors[8]; // puerta (x,z) -> plaza (x,z)
 uniform vec4 track;  // medio ancho, medio largo, centro z, radio esquina
 varying vec3 w;
 float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h2(i), h2(i + vec2(1,0)), f.x), mix(h2(i + vec2(0,1)), h2(i + vec2(1,1)), f.x), f.y); }
+float seg(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
 float rbox(vec2 p, vec2 b, float r) { vec2 d = abs(p) - b + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
@@ -18,7 +21,13 @@ void fragment() {
 	vec3 g = mix(vec3(0.200, 0.520, 0.105), vec3(0.330, 0.660, 0.150), smoothstep(0.25, 0.75, n1 * 0.7 + n2 * 0.3));
 	g *= 0.96 + 0.08 * n3;
 	g = mix(g, vec3(0.42, 0.72, 0.30), smoothstep(1.0, 7.0, w.y) * 0.6);
-	float d = rbox(p, pen - 0.15, 1.6) + wob;
+	// plaza de arena y un camino hasta la puerta de cada casa; el resto del corral es pradera clara
+	float pd = rbox(p, pen - 0.1, 1.2);
+	g = mix(g, mix(vec3(0.360, 0.680, 0.170), vec3(0.480, 0.780, 0.230), n1), (1.0 - smoothstep(-0.05, 0.05, pd)) * 0.75);
+	vec2 q = (p - plaza.xy) / plaza.zw;
+	float d = (length(q) - 1.0) * min(plaza.z, plaza.w);
+	for (int i = 0; i < 8; i++) { float k = seg(p, doors[i].xy, doors[i].zw) - 0.85; float h = max(1.2 - abs(d - k), 0.0) / 1.2; d = min(d, k) - h * h * 0.3; }
+	d += wob;
 	vec3 sand = mix(vec3(0.800, 0.540, 0.280), vec3(0.870, 0.640, 0.370), smoothstep(0.3, 0.7, n2 * 0.6 + n1 * 0.4));
 	sand *= 0.97 + 0.05 * n3;
 	float s = 1.0 - smoothstep(-0.04, 0.04, d);

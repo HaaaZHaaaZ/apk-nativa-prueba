@@ -132,20 +132,21 @@ func _s_ball(free: Array) -> void:
 		return
 	var b: RigidBody3D = main.balls.pick_random()
 	for c: Critter in free.slice(0, 3):
-		if Vector2(b.position.x, b.position.z).length() < 6.5:
+		if c.position.distance_to(b.position) < 9.0:
 			c.chase(b, 1.25, 0.2)
 
 
 func _s_slide(free: Array) -> void:
 	var s := free.filter(func(c: Critter) -> bool: return c.kind != "cow")
+	s.sort_custom(func(a: Critter, b: Critter) -> bool: return a.position.distance_to(World.SLIDE) < b.position.distance_to(World.SLIDE))
 	for i in mini(3, s.size()):
 		send_to_slide(s[i], i * 1.7)
 
 
-func send_to_slide(c: Critter, wait := 0.0) -> void:
+func send_to_slide(c: Critter, wait := 0.0, spd := 1.15) -> void:
 	var z := World.SLIDE
 	c.busy = true
-	c.go(z + Vector3(-1.75, 0, -0.6), 1.1, 0.5).go(z + Vector3(-1.15, 0, -2.95), 1.1, 0.4)
+	c.go(z + Vector3(-1.75, 0, -0.6), spd, 0.5).go(z + Vector3(-1.15, 0, -2.95), spd, 0.4)
 	if wait > 0.0:
 		c.act_for("sit", wait)
 	c.call_fn(func() -> void:
@@ -167,7 +168,7 @@ func _s_tramp(free: Array) -> void:
 func _s_greet(free: Array) -> void:
 	var c: Critter = free[0]
 	c.busy = true
-	c.go(Vector3(randf_range(-0.4, 2.2), 0, 9.2), 1.2, 0.4)
+	c.go(main._in_pen(main.cam_at + Vector3(randf_range(-1.6, 1.6), 0, 2.4)), 1.2, 0.4)
 	c.call_fn(func() -> void:
 		c.look_at_camera()
 		c.say())
@@ -181,7 +182,7 @@ func _s_parade(free: Array) -> void:
 	if not lead.free_to_play():
 		return
 	free.erase(lead)
-	var way := [Vector3(0.6, 0, 8.8), Vector3(2.4, 0, 5.6), Vector3(1.9, 0, -2.2), Vector3(-1.6, 0, -4.6), Vector3(-1.4, 0, 3.0), Vector3(0.2, 0, 6.6)]
+	var way := [Vector3(0, 0, 7.6), Vector3(3.4, 0, 4.6), Vector3(3.4, 0, -2.2), Vector3(0.2, 0, -4.8), Vector3(-2.8, 0, -1.8), Vector3(-2.8, 0, 5.0), Vector3(0.2, 0, 7.8)]
 	_mark([lead])
 	for p in way:
 		lead.go(p, 0.72, 0.6)
@@ -240,7 +241,7 @@ func next_for(c: Critter) -> void:
 	elif c.kind.begins_with("piglet") and r < 0.38:
 		c.chase(main.critters[0], 1.1, 1.3)
 	elif r < 0.62:
-		c.go(main.spot(), randf_range(0.6, 1.0), 0.3)
+		c.go(main.spot(c.position), randf_range(0.7, 1.05), 0.3)
 	elif r < 0.74:
 		c.act_for("sniff", randf_range(1.2, 2.2))
 	elif r < 0.80:
