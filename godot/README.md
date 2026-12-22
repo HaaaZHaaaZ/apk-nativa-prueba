@@ -1,26 +1,23 @@
-# Cerdito Juguetón APK Infantil 3D (Godot)
+# Cerdito Juguetón 2 (Godot 4.7.2)
 
-Versión 3D de la app, hecha con [Godot](https://godotengine.org) 4.7.2 (motor libre, MIT) y el renderizador **GL Compatibility** (OpenGL ES 3), para que funcione también en móviles modestos.
-
-## Qué tiene
-
-- Corral 3D con luz de sol y **sombras reales**, cielo, árboles, flores, arbustos, fardos de paja, granero, mariposa, charco de barro con burbujas y bebedero con agua.
-- **Cerdita 3D** modelada con piezas (sin modelos de terceros): cuerpo, barriguita, cabeza, hocico, ojos con brillo, mofletes, orejas caídas que aletean, patitas que caminan y rabito en espiral. Respira, parpadea, olisquea y baja la cabeza para beber.
-- Corral grande (12 x 9) con casita con puerta, tobogán, nido, barro, bebedero y una pelota que rueda.
-- Día y noche (4 min por día, botón ☀️/🌙): de noche duermen en la casita y en el nido.
-- Ovejitas, vaca y caballo con modelos 3D animados CC0 (Quaternius) y pollitos hechos a mano. Ver `CREDITS.md`.
-- Mamá cerdita y **3 cerditos bebé** que juegan entre ellos, empujan la pelota y siguen a mamá.
-- Animaciones: caminar, revolcarse en el barro, sacudirse, dormir (Zzz), sentarse, bailar, olisquear, comer, beber y panza arriba.
-- La comida (manzana, zanahoria, mazorca) es 3D, cae y rebota.
-- Toques: en la cerdita → salta y suelta corazones 3D; en el suelo → va hasta ahí. Arrastrar → girar la cámara; pellizcar → zoom.
-- Sonidos tiernos (los mismos WAV de `tools/generate_sounds.py`) **posicionales en 3D**.
-- Pantalla completa inmersiva y vertical; botones grandes con emoji.
+Granja de juguete en 3D para niños de 2 años. Renderizador GL Compatibility (OpenGL ES 3), sin conexión, sin anuncios y sin recoger datos.
 
 ## Estructura
 
-- `main.gd`: mundo 3D (corral, día/noche, cámara, comida, pelota, partículas) y reglas del juego.
-- `pig.gd`, `animal.gd`, `chick.gd`: cerditos, animales con modelo (oveja, vaca, caballo) y pollitos.
-- `ui.gd`: **toda la interfaz** (independiente). Se comunica con `main.gd` solo por señales (`feed`, `spin`, `balloon`, `toggle_day`, `recenter`) y funciones (`set_stars`, `set_belly`, `set_stats`, `say`, `set_night`, `show_focus`). Se puede rediseñar sin tocar el resto.
+- `main.gd`: dedos (multitáctil), cámara, física, comida, regalos y reglas.
+- `critter.gd`: un animal (tareas, modos, acciones y postura con muelles). `director.gd`: escenas entre animales y horario.
+- `world.gd`: decorado y juguetes (casita, tobogán, estanque, granero, tractor, lluvia, día/noche).
+- `ui.gd`: interfaz. Señal `pressed(nombre)`; funciones `set_food`, `set_progress`, `set_night`, `set_muted`, `set_home`, `name_card`, `ripple`, `open`.
+- `fx.gd`, `sfx.gd`, `toy.gd`: efectos, sonido y carga de modelos. `shaders/`: juguete, hierba, suelo, agua, burbujas, arcoíris, botones.
+- `models/*.glb` salen de `python3 tools/sculpt.py` (numpy + scikit-image); los sonidos, de `tools/generate_audio.py`.
+- `dev/` (no va en el APK): `selftest.gd`, galería de modelos e iconos.
+
+## Pruebas
+
+```bash
+godot --headless --path godot --resolution 720x1280 --fixed-fps 25 -- --test=dedos   # arrastre | juguetes | noche | libre
+godot --path godot -- --shot=/ruta/captura.png --at=2 --do=music,hats [--night | --cover]
+```
 
 ## Compilar
 
@@ -34,4 +31,3 @@ godot --headless --path godot --import
 godot --headless --path godot --export-debug "Android" build/cerdito-jugueton-apk-infantil.apk
 ```
 
-Herramientas de prueba (argumentos tras `--`): `--demo` y `--closeup` (escena fija para capturas con `--shot=ruta.png`), `--selftest` (toca, alimenta, gira, explota un globo y pasa por día, noche y mañana mostrando dónde está cada animal), `--look=x,z,dist`, `--time=0.75` y `--walktest` e `--icon` / `--icon-fg` (genera los iconos).

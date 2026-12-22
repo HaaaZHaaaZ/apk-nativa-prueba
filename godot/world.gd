@@ -1,0 +1,750 @@
+class_name World
+extends Node3D
+## El decorado y sus juguetes: corral, casita, tobogán, cama elástica, estanque, árbol,
+## granero sorpresa, tractor, flores musicales, lluvia y arcoíris, día y noche.
+## La cámara mira desde +Z hacia -Z.
+
+const HX := 6.4
+const HZ := 8.0
+const HOUSE := Vector3(-4.15, 0, -6.1)
+const SLIDE := Vector3(4.35, 0, -4.1)
+const TREE := Vector3(0.55, 0, -6.6)
+const POND := Vector3(-3.95, 0, 0.2)
+const POND_R := 1.95
+const TRAMP := Vector3(4.35, 0, 1.7)
+const TRAMP_R := 1.25
+const MUD := Vector3(3.7, 0, 5.75)
+const MUD_R := Vector2(1.75, 1.25)
+const NEST := Vector3(2.25, 0, -6.9)
+const HAY := Vector3(-5.2, 0, 4.7)
+const BARN := Vector3(-1.2, 0, -14.6)
+const TRACK := Vector3(8.6, 10.2, 0.0)   # medio ancho, medio largo, centro z
+const SCALE_C: Array[int] = [0, 2, 4, 7, 9, 12, 14, 16]
+
+var main
+var env: Environment
+var sky: ShaderMaterial
+var sun: DirectionalLight3D
+var fill: DirectionalLight3D
+var lamp: OmniLight3D
+var water: ShaderMaterial
+var rips: Array = []
+var rip_i := 0
+var ground_mat: ShaderMaterial
+var fol: ShaderMaterial
+var tramp_skel: Skeleton3D
+var tramp_y := 0.0
+var tramp_v := 0.0
+var house_skel: Skeleton3D
+var roof_open := 0.0
+var tree: Node3D
+var tree_skel: Skeleton3D
+var tree_shake := 0.0
+var barn: Node3D
+var barn_skel: Skeleton3D
+var barn_open := 0.0
+var barn_want := 0.0
+var barn_t := -1.0
+var barn_guest: Critter
+var hays: Array = []
+var hay_guest: Critter
+var hay_t := -1.0
+var tractor: Node3D
+var tractor_skel: Skeleton3D
+var cart: Node3D
+var cart_skel: Skeleton3D
+var driver: Critter
+var drive := 0.0            # segundos que le quedan de paseo
+var track_d := 0.0
+var track_v := 0.0
+var engine: AudioStreamPlayer3D
+var flowers: Array = []
+var flower_mesh: Mesh
+var clouds: Array = []
+var rain := 0.0
+var rain_k := 0.0
+var rain_mm: MultiMeshInstance3D
+var rain_snd: AudioStreamPlayer
+var bow_mat: ShaderMaterial
+var bow_k := 0.0
+var bow_t := 0.0
+var flies: Array = []
+var butterflies: Array = []
+var day_k := 1.0
+var t := 0.0
+
+
+func build() -> void:
+	seed(5)
+	_light()
+	_ground()
+	_nature()
+	_fence()
+	_toys()
+	_weather()
+	_bodies()
+	randomize()
+
+
+# ===================================================================== construcción
+
+func _light() -> void:
+	sky = ShaderMaterial.new()
+	sky.shader = load("res://shaders/sky.gdshader")
+	var s := Sky.new()
+	s.sky_material = sky
+	s.radiance_size = Sky.RADIANCE_SIZE_32
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = s
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 44.0
+	env.fog_depth_end = 120.0
+	env.fog_sky_affect = 0.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 46.0
+	sun.shadow_blur = 1.6
+	sun.shadow_bias = 0.08
+	sun.shadow_normal_bias = 2.0
+	add_child(sun)
+	fill = DirectionalLight3D.new()      # contraluz suave: separa a los animales del suelo
+	fill.rotation_degrees = Vector3(-25, 160, 0)
+	fill.light_color = Color("ffd9ec")
+	add_child(fill)
+
+
+func height(x: float, z: float) -> float:
+	var r := Vector2(x / 1.0, (z + 1.0) / 1.22).length()
+	var k := smoothstep(13.5, 34.0, r)
+	return k * (3.2 + 2.4 * sin(x * 0.17 + 1.0) * cos(z * 0.13) + 1.3 * sin(x * 0.31 + z * 0.23)) * (1.0 if z < 6.0 else 0.25)
+
+
+func _ground() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 64
+	var sz := 130.0
+	for j in n + 1:
+		for i in n + 1:
+			# rejilla más fina en el centro
+			var u := (i / float(n)) * 2.0 - 1.0
+			var v := (j / float(n)) * 2.0 - 1.0
+			var x := signf(u) * pow(absf(u), 1.6) * sz * 0.5
+			var z := signf(v) * pow(absf(v), 1.6) * sz * 0.5 - 8.0
+			var e := 0.3
+			st.set_normal(Vector3(height(x - e, z) - height(x + e, z), 2.0 * e, height(x, z - e) - height(x, z + e)).normalized())
+			st.add_vertex(Vector3(x, height(x, z), z))
+	for j in n:
+		for i in n:
+			var a := j * (n + 1) + i
+			for q in [a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1]:
+				st.add_index(q)
+	ground_mat = ShaderMaterial.new()
+	ground_mat.shader = load("res://shaders/ground.gdshader")
+	ground_mat.set_shader_parameter("pen", Vector2(HX, HZ))
+	ground_mat.set_shader_parameter("pond", Vector4(POND.x, POND.z, POND_R, 0))
+	ground_mat.set_shader_parameter("mudp", Vector4(MUD.x, MUD.z, MUD_R.x, MUD_R.y))
+	ground_mat.set_shader_parameter("track", Vector4(TRACK.x, TRACK.y, TRACK.z, 4.0))
+	var g := MeshInstance3D.new()
+	g.mesh = st.commit()
+	g.material_override = ground_mat
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(g)
+	# agua
+	var disc := CylinderMesh.new()
+	disc.top_radius = POND_R + 0.12
+	disc.bottom_radius = POND_R + 0.12
+	disc.height = 0.02
+	disc.radial_segments = 56
+	disc.cap_bottom = false
+	water = ShaderMaterial.new()
+	water.shader = load("res://shaders/water.gdshader")
+	water.set_shader_parameter("radius", POND_R)
+	for i in 6:
+		rips.append(Vector4(0, 0, -9, 0))
+	var w := MeshInstance3D.new()
+	w.mesh = disc
+	w.material_override = water
+	w.position = POND + Vector3(0, 0.035, 0)
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(w)
+	for q in [Vector3(-1.1, 0.04, -0.9), Vector3(-1.35, 0.04, 0.25), Vector3(0.95, 0.04, -1.15)]:
+		var l := Toy.make("lily", Color.WHITE, randf_range(0.8, 1.1))
+		l.position = POND + q
+		l.rotation.y = randf() * TAU
+		add_child(l)
+
+
+func _quiet(m: MultiMeshInstance3D) -> void:
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+
+
+func _outside(x: float, z: float) -> bool:
+	return (absf(x) > HX + 0.35 or absf(z) > HZ + 0.35) and not _on_track(x, z)
+
+
+func _on_track(x: float, z: float) -> bool:
+	var q := Vector2(absf(x), absf(z - TRACK.z)) - Vector2(TRACK.x, TRACK.y) + Vector2(4, 4)
+	var d := Vector2(maxf(q.x, 0), maxf(q.y, 0)).length() + minf(maxf(q.x, q.y), 0.0) - 4.0
+	return absf(d) < 1.0
+
+
+func _nature() -> void:
+	fol = ShaderMaterial.new()
+	fol.shader = load("res://shaders/foliage.gdshader")
+	fol.set_shader_parameter("sway", 0.22)
+	var tufts := []
+	var tc := []
+	for i in 520:
+		var x := randf_range(-19, 19)
+		var z := randf_range(-22, 15)
+		if not _outside(x, z) or Vector2(x - BARN.x, z - BARN.z).length() < 3.2:
+			continue
+		var s := randf_range(0.8, 1.7)
+		tufts.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, height(x, z) - 0.03, z)))
+		tc.append(Color(0.80, 0.95, 0.62).lerp(Color(1.0, 1.06, 0.72), randf()))
+	_quiet(Toy.scatter("tuft", tufts, fol, tc))
+	var fl := []
+	var fc := []
+	var pal := [Color("ffffff"), Color("ffb3c8"), Color("ffe27a"), Color("c9b6ff"), Color("ffc09a")]
+	for i in 34:      # corrillos de flores del mismo color
+		var cx := randf_range(-15, 15)
+		var cz := randf_range(-18, 13)
+		var c: Color = pal[i % 5]
+		for k in 4:
+			var x := cx + randf_range(-0.7, 0.7)
+			var z := cz + randf_range(-0.7, 0.7)
+			if _outside(x, z):
+				var s := randf_range(1.0, 1.5)
+				fl.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, height(x, z), z)))
+				fc.append(c)
+	_quiet(Toy.scatter("flower_far", fl, fol, fc))
+	var soft := ShaderMaterial.new()
+	soft.shader = fol.shader
+	soft.set_shader_parameter("sway", 0.022)
+	var trees := []
+	var bushes := []
+	for q in [Vector2(-11.8, -8), Vector2(-11.2, 2.5), Vector2(11.6, -5), Vector2(11.4, 6), Vector2(-7.4, -14.2), Vector2(5.0, -14.6), Vector2(9.8, -13.4), Vector2(-13.5, -15), Vector2(14.5, -16), Vector2(1.5, -21), Vector2(-7, -23), Vector2(9, -23), Vector2(-17, -3), Vector2(17, -9), Vector2(-18, -20), Vector2(20, -21), Vector2(16, 2)]:
+		var s := randf_range(1.0, 1.45)
+		trees.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(s, s, s)), Vector3(q.x, height(q.x, q.y) - 0.05, q.y)))
+	for i in 26:
+		var a := randf() * TAU
+		var r := randf_range(11.0, 20.0)
+		var x := cos(a) * r
+		var z := sin(a) * r * 1.2 - 2.0
+		if _outside(x, z) and z < 9.0 and Vector2(x - BARN.x, z - BARN.z).length() > 3.6:
+			var s := randf_range(0.8, 1.6)
+			bushes.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, height(x, z) - 0.05, z)))
+	add_child(Toy.scatter("tree_far", trees, soft))
+	add_child(Toy.scatter("bush", bushes, soft))
+	var rocks := []
+	for i in 9:
+		var a := TAU * i / 9.0 + 0.3
+		rocks.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * randf_range(0.55, 1.0)), POND + Vector3(cos(a) * (POND_R + 0.32), -0.04, sin(a) * (POND_R + 0.32))) if i % 3 != 1 else Transform3D(Basis().scaled(Vector3.ONE * 0.8), Vector3(9.9, 0, -9.0 + i)))
+	add_child(Toy.scatter("rock", rocks, Toy.material()))
+	for i in 7:
+		var c := Toy.make("cloud", Color.WHITE, randf_range(1.0, 1.9))
+		c.position = Vector3(randf_range(-30, 30), randf_range(10.5, 15.0), randf_range(-42, -26))
+		for mi: MeshInstance3D in c.find_children("*", "MeshInstance3D", true, false):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(c)
+		clouds.append(c)
+	# mariposas
+	for i in 3:
+		var b := Node3D.new()
+		var col: Color = [Color("ff9ac0"), Color("8fd0ff"), Color("ffd86b")][i]
+		for sd in [-1.0, 1.0]:
+			var wing := Node3D.new()
+			b.add_child(wing)
+			for q in [[Vector3(0.13 * sd, 0, 0.05), 0.13], [Vector3(0.10 * sd, 0, -0.09), 0.09]]:
+				var m := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = q[1]
+				sm.height = q[1] * 0.25
+				sm.radial_segments = 10
+				sm.rings = 4
+				m.mesh = sm
+				m.position = q[0]
+				var mt := StandardMaterial3D.new()
+				mt.albedo_color = col
+				mt.emission_enabled = true
+				mt.emission = col * 0.3
+				m.material_override = mt
+				wing.add_child(m)
+		add_child(b)
+		butterflies.append(b)
+
+
+func _fence() -> void:
+	var xf := []
+	var nx := 8
+	var nz := 10
+	for i in nx:
+		var x := -HX + i * 1.6
+		xf.append(Transform3D(Basis(), Vector3(x, 0, -HZ)))
+		xf.append(Transform3D(Basis(Vector3.UP, PI), Vector3(-x, 0, HZ)))
+	for j in nz:
+		var z := -HZ + j * 1.6
+		xf.append(Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(HX, 0, z)))
+		xf.append(Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-HX, 0, -z)))
+	add_child(Toy.scatter("fence", xf, Toy.material()))
+
+
+func _toys() -> void:
+	var house := Toy.make("house")
+	house.position = HOUSE
+	add_child(house)
+	house_skel = Toy.skeleton(house)
+	lamp = OmniLight3D.new()
+	lamp.position = HOUSE + Vector3(0, 1.5, 0.3)
+	lamp.light_color = Color("ffc06a")
+	lamp.omni_range = 5.5
+	add_child(lamp)
+	var s := Toy.make("slide")
+	s.position = SLIDE
+	add_child(s)
+	tree = Toy.make("tree")
+	tree.position = TREE
+	add_child(tree)
+	tree_skel = Toy.skeleton(tree)
+	for i in 7:
+		var a := Toy.make("apple", Color.WHITE, 0.85)
+		var an := i * 2.4
+		a.position = Vector3(cos(an) * 1.18, 2.25 + sin(i * 1.7) * 0.55, sin(an) * 1.18 + 0.15)
+		tree.add_child(a)
+	var tr := Toy.make("trampoline")
+	tr.position = TRAMP
+	add_child(tr)
+	tramp_skel = Toy.skeleton(tr)
+	var ne := Toy.make("basket_nest", Color.WHITE, 1.35)
+	ne.position = NEST
+	add_child(ne)
+	for q in [[HAY, 0.3], [HAY + Vector3(-0.1, 0, 1.45), -0.1]]:
+		var h := Toy.make("haybale", Color.WHITE, 1.05)
+		h.position = q[0]
+		h.rotation.y = q[1]
+		add_child(h)
+		hays.append({n = h, k = 0.0, v = 0.0})
+	barn = Toy.make("barn")
+	barn.position = BARN
+	add_child(barn)
+	barn_skel = Toy.skeleton(barn)
+	tractor = Toy.make("tractor", Color.WHITE, 1.05)
+	add_child(tractor)
+	tractor_skel = Toy.skeleton(tractor)
+	cart = Toy.make("cart", Color.WHITE, 1.15)
+	add_child(cart)
+	cart_skel = Toy.skeleton(cart)
+	track_d = 4.2
+	engine = AudioStreamPlayer3D.new()
+	engine.stream = Sfx.looped("engine")
+	engine.unit_size = 14.0
+	engine.volume_db = -60.0
+	add_child(engine)
+	flower_mesh = Toy.mesh("flower")
+
+
+func guests() -> void:
+	driver = main.make_critter("bunny", true)
+	barn_guest = main.make_critter("chick", true)
+	barn_guest.def.scale = 2.6
+	barn_guest.def.pitch = 0.8
+	barn_guest.visible = false
+	hay_guest = main.make_critter("chick", true)
+	hay_guest.visible = false
+
+
+func _weather() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var dm := SphereMesh.new()
+	dm.radius = 0.035
+	dm.height = 0.42
+	dm.radial_segments = 6
+	dm.rings = 3
+	mm.mesh = dm
+	mm.instance_count = 170
+	rain_mm = MultiMeshInstance3D.new()
+	rain_mm.multimesh = mm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.72, 0.90, 1.0)
+	rain_mm.material_override = m
+	rain_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain_mm.visible = false
+	add_child(rain_mm)
+	rain_snd = AudioStreamPlayer.new()
+	rain_snd.stream = Sfx.looped("rain")
+	rain_snd.volume_db = -60.0
+	add_child(rain_snd)
+	var q := QuadMesh.new()
+	q.size = Vector2(14.5, 7.0)
+	bow_mat = ShaderMaterial.new()
+	bow_mat.shader = load("res://shaders/rainbow.gdshader")
+	var b := MeshInstance3D.new()
+	b.mesh = q
+	b.material_override = bow_mat
+	b.position = Vector3(0.6, 3.4, -9.0)
+	add_child(b)
+	for i in 14:
+		var f := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.07
+		sm.height = 0.14
+		sm.radial_segments = 8
+		sm.rings = 4
+		f.mesh = sm
+		var fm := StandardMaterial3D.new()
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.albedo_color = Color("fff59a")
+		f.material_override = fm
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.position = Vector3(randf_range(-7, 7), randf_range(0.8, 2.8), randf_range(-8, 8))
+		f.set_meta("base", f.position)
+		add_child(f)
+		flies.append(f)
+
+
+## Cuerpos sólidos para la física de pelotas y comida.
+func _bodies() -> void:
+	var sb := StaticBody3D.new()
+	sb.physics_material_override = PhysicsMaterial.new()
+	sb.physics_material_override.bounce = 0.55
+	sb.physics_material_override.friction = 0.7
+	add_child(sb)
+	var add := func(shape: Shape3D, at: Vector3, r := Vector3.ZERO) -> void:
+		var c := CollisionShape3D.new()
+		c.shape = shape
+		c.position = at
+		c.rotation = r
+		sb.add_child(c)
+	add.call(WorldBoundaryShape3D.new(), Vector3.ZERO)
+	var bx := func(x: float, y: float, z: float) -> BoxShape3D:
+		var b := BoxShape3D.new()
+		b.size = Vector3(x, y, z)
+		return b
+	for s in [-1.0, 1.0]:       # valla con pared invisible muy alta: nada se escapa del corral
+		add.call(bx.call(1.0, 30, 40), Vector3(s * (HX + 0.4), 14, 0))
+		add.call(bx.call(40, 30, 1.0), Vector3(0, 14, s * (HZ + 0.4)))
+		add.call(bx.call(0.3, 1.8, 2.8), HOUSE + Vector3(s * 1.68, 0.9, 0))
+	add.call(bx.call(3.6, 1.8, 2.9), HOUSE + Vector3(0, 0.9, 0))
+	for s in [-1.0, 1.0]:
+		add.call(bx.call(2.7, 0.3, 3.3), HOUSE + Vector3(s * 0.98, 2.1, 0), Vector3(0, 0, -s * deg_to_rad(34)))
+		add.call(bx.call(0.15, 0.7, 3.9), SLIDE + Vector3(s * 0.60, 1.35, 0.5), Vector3(0.43, 0, 0))
+	add.call(bx.call(1.1, 0.2, 4.1), SLIDE + Vector3(0, 1.06, 0.55), Vector3(0.43, 0, 0))
+	add.call(bx.call(1.2, 1.8, 1.4), SLIDE + Vector3(0, 0.9, -2.0))
+	var tk := CylinderShape3D.new()
+	tk.radius = 0.35
+	tk.height = 2.0
+	add.call(tk, TREE + Vector3(0, 1.0, 0))
+	var tp := CylinderShape3D.new()
+	tp.radius = 1.35
+	tp.height = 0.42
+	add.call(tp, TRAMP + Vector3(0, 0.21, 0))
+	add.call(bx.call(1.1, 1.1, 2.6), HAY + Vector3(0, 0.55, 0.7))
+
+
+# ===================================================================== juguetes que reaccionan
+
+func ripple(at: Vector3, k: float) -> void:
+	rips[rip_i] = Vector4(at.x - POND.x, at.z - POND.z, t, k)
+	rip_i = (rip_i + 1) % 6
+
+
+func tramp_hit(k: float) -> void:
+	tramp_v -= 7.0 * k
+
+
+## Toca el árbol: tiembla y caen manzanas.
+func shake_tree() -> void:
+	tree_shake = 1.0
+	Sfx.play("leaves", TREE + Vector3(0, 2, 0), 1.0)
+	for i in 3:
+		var a := randf_range(-0.4, PI + 0.4)
+		main.drop_food("apple", TREE + Vector3(cos(a) * 1.2, 2.2, sin(a) * 1.0 + 0.3), Vector3(cos(a) * 1.4, 1.0, sin(a) * 2.0 + 0.6))
+
+
+## Granero sorpresa: ¡cucú!
+func open_barn() -> void:
+	if barn_t >= 0.0:
+		return
+	barn_t = 0.0
+	barn_want = 1.0
+	Sfx.play("door", BARN, 1.0)
+
+
+func poke_hay(i: int) -> void:
+	hays[i].v -= 5.0
+	Sfx.play("drop", HAY, 0.8, 0.8)
+	main.fx.dust(hays[i].n.position + Vector3(0, 0.9, 0), 1.0)
+	if hay_t < 0.0:
+		hay_t = 0.0
+		hay_guest.position = hays[i].n.position
+
+
+func start_tractor() -> void:
+	Sfx.play("horn", tractor.global_position, 1.0)
+	driver.say(0.8)
+	drive = 26.0
+
+
+func plant(at: Vector3) -> void:
+	if zone_free(at):
+		var n := Node3D.new()
+		var m := MeshInstance3D.new()
+		m.mesh = flower_mesh
+		var mt := ShaderMaterial.new()
+		mt.shader = load("res://shaders/toy.gdshader")
+		mt.set_shader_parameter("tint", [Color("ffffff"), Color("ff9ab8"), Color("ffdf6b"), Color("bfa8ff"), Color("9ad8ff"), Color("ffb078")].pick_random())
+		m.material_override = mt
+		m.scale = Vector3.ONE * randf_range(1.5, 2.1)
+		n.add_child(m)
+		n.position = Vector3(at.x, 0, at.z)
+		n.rotation.y = randf() * TAU
+		n.scale = Vector3.ONE * 0.01
+		add_child(n)
+		n.create_tween().tween_property(n, "scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		flowers.append(n)
+		if flowers.size() > 40:
+			var o: Node3D = flowers.pop_front()
+			var tw := o.create_tween()
+			tw.tween_property(o, "scale", Vector3.ONE * 0.01, 0.4)
+			tw.tween_callback(o.queue_free)
+	# cada columna del corral es una nota: tocar el suelo es tocar música
+	var i := clampi(int((at.x + HX) / (2.0 * HX) * SCALE_C.size()), 0, SCALE_C.size() - 1)
+	Sfx.play("note", at, 0.9, pow(2.0, (SCALE_C[i] + (0 if at.z > 0.0 else 0)) / 12.0) * (0.5 if main.night else 1.0) * 1.0)
+	for k in 3:
+		main.fx.sparkle(at)
+
+
+func zone_free(p: Vector3) -> bool:
+	if absf(p.x) > HX - 0.4 or absf(p.z) > HZ - 0.4:
+		return false
+	for f: Node3D in flowers:
+		if f.position.distance_to(Vector3(p.x, 0, p.z)) < 0.55:
+			return false
+	return Vector2(p.x - POND.x, p.z - POND.z).length() > POND_R + 0.3 and Vector2(p.x - TRAMP.x, p.z - TRAMP.z).length() > 1.6 \
+		and not (absf(p.x - HOUSE.x) < 2.0 and absf(p.z - HOUSE.z) < 1.7) and not (absf(p.x - SLIDE.x) < 0.8 and absf(p.z - SLIDE.z) < 2.9)
+
+
+func start_rain() -> void:
+	rain = 13.0
+	bow_t = 0.0
+	rain_mm.visible = true
+	if not rain_snd.playing:
+		rain_snd.play()
+
+
+# ===================================================================== bucle
+
+## Punto de la pista del tractor a distancia d (rectángulo redondeado).
+func track_pose(d: float) -> Array:
+	const R := 4.0
+	var a := TRACK.x - R
+	var b := TRACK.y - R
+	var segs := [[2 * a, 0], [PI * R / 2, 1], [2 * b, 2], [PI * R / 2, 3], [2 * a, 4], [PI * R / 2, 5], [2 * b, 6], [PI * R / 2, 7]]
+	var total := 4 * a + 4 * b + TAU * R
+	d = fposmod(d, total)
+	var p := Vector3(-a, 0, TRACK.z + TRACK.y)
+	var h := PI / 2
+	for s in segs:
+		var l: float = s[0]
+		if d <= l or s[1] == 7:
+			if s[1] % 2 == 0:
+				return [p + Vector3(sin(h), 0, cos(h)) * d, h]
+			var u := d / R
+			var c := p + Vector3(cos(h), 0, -sin(h)) * R
+			var h2 := h + u
+			return [c - Vector3(cos(h2), 0, -sin(h2)) * R, h2]
+		d -= l
+		if s[1] % 2 == 0:
+			p += Vector3(sin(h), 0, cos(h)) * l
+		else:
+			var c2 := p + Vector3(cos(h), 0, -sin(h)) * R
+			h += PI / 2
+			p = c2 - Vector3(cos(h), 0, -sin(h)) * R
+	return [p, h]
+
+
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.05)
+	t += dt
+	_sky(dt)
+	water.set_shader_parameter("rip", PackedVector4Array(rips))
+	water.set_shader_parameter("now", t)
+	# muelle de la cama elástica
+	tramp_v += -tramp_y * 260.0 * dt
+	tramp_v *= exp(-6.0 * dt)
+	tramp_y = clampf(tramp_y + tramp_v * dt, -0.36, 0.25)
+	tramp_skel.set_bone_pose_position(tramp_skel.find_bone("mat"), Vector3(0, 0.42 + tramp_y, 0))
+	# árbol
+	tree_shake = maxf(0.0, tree_shake - dt * 1.1)
+	var sh := sin(t * 34.0) * 0.07 * tree_shake + sin(t * 1.3) * 0.012
+	tree_skel.set_bone_pose_rotation(tree_skel.find_bone("crown"), Quaternion.from_euler(Vector3(sh * 0.6, 0, sh)))
+	# el tejado se levanta cuando hay alguien dentro
+	var inside := false
+	for c: Critter in main.critters:
+		if absf(c.position.x - HOUSE.x) < 1.6 and absf(c.position.z - HOUSE.z) < 1.35 and c.position.y < 1.2:
+			inside = true
+	roof_open = lerpf(roof_open, 1.0 if inside else 0.0, minf(1.0, dt * 3.0))
+	house_skel.set_bone_pose_rotation(house_skel.find_bone("roof"), Quaternion.from_euler(Vector3(-1.45 * roof_open, 0, 0)))
+	for h in hays:
+		h.v += -h.k * 190.0 * dt
+		h.v *= exp(-8.0 * dt)
+		h.k += h.v * dt
+		h.n.scale = Vector3(1.05 * (1.0 - h.k * 0.5), 1.05 * (1.0 + h.k), 1.05 * (1.0 - h.k * 0.5))
+	_surprises(dt)
+	_tractor(dt)
+	_rain(dt)
+	for c: Node3D in clouds:
+		c.position.x += dt * 0.35
+		if c.position.x > 36.0:
+			c.position.x = -36.0
+	for i in butterflies.size():
+		var b: Node3D = butterflies[i]
+		var u := t * 0.32 + i * 2.1
+		var np := Vector3(sin(u * 1.3 + i) * 5.0, 1.5 + sin(u * 3.1) * 0.5, cos(u) * 6.0 + 0.5)
+		b.rotation = Vector3(0.35, atan2(np.x - b.position.x, np.z - b.position.z), 0)
+		b.position = np
+		b.visible = day_k > 0.4 and rain_k < 0.3
+		var f := sin(t * 17.0 + i) * 0.95
+		b.get_child(0).rotation.z = -f
+		b.get_child(1).rotation.z = f
+	for i in flies.size():
+		var f: MeshInstance3D = flies[i]
+		f.visible = day_k < 0.45
+		f.position = f.get_meta("base") + Vector3(sin(t * 0.6 + i) * 0.9, sin(t * 1.1 + i * 2.0) * 0.35, cos(t * 0.5 + i * 1.3) * 0.9)
+		f.scale = Vector3.ONE * (0.4 + 0.8 * maxf(0.0, sin(t * 2.2 + i * 1.7)))
+
+
+func _sky(dt: float) -> void:
+	day_k = move_toward(day_k, 0.0 if main.night else 1.0, dt * 0.42)
+	var k := smoothstep(0.0, 1.0, day_k)
+	var dusk := 1.0 - absf(k * 2.0 - 1.0)
+	var grey := rain_k * k
+	sun.rotation_degrees = Vector3(lerpf(-42, -50, k), lerpf(-60, 66, k), 0)
+	sun.light_color = Color("8fa8ff").lerp(Color("fff0d2"), k).lerp(Color("ffab6b"), dusk * 0.7)
+	sun.light_energy = lerpf(0.42, 0.92, k) * (1.0 - grey * 0.35)
+	fill.light_energy = lerpf(0.04, 0.10, k)
+	env.ambient_light_color = Color("5d6fc4").lerp(Color("cfe4ff"), k).lerp(Color("ffb9a0"), dusk * 0.5)
+	env.ambient_light_energy = lerpf(0.70, 0.44, k)
+	var top := Color("1c2560").lerp(Color("55b4f7"), k).lerp(Color("8d7fd6"), dusk * 0.5).lerp(Color("9db7c9"), grey * 0.7)
+	var hor := Color("5a5aa8").lerp(Color("d9f3ff"), k).lerp(Color("ffb48a"), dusk * 0.8).lerp(Color("cfdce4"), grey * 0.7)
+	sky.set_shader_parameter("top", top)
+	sky.set_shader_parameter("hor", hor)
+	sky.set_shader_parameter("night", 1.0 - k)
+	env.fog_light_color = hor
+	lamp.light_energy = 2.6 * (1.0 - k)
+	RenderingServer.global_shader_parameter_set("daylight", k)
+	RenderingServer.global_shader_parameter_set("wind", 1.0 + rain_k * 1.2)
+
+
+func _surprises(dt: float) -> void:
+	if barn_t >= 0.0:
+		barn_t += dt
+		var u := barn_t
+		if u > 0.35 and not barn_guest.visible:
+			barn_guest.visible = true
+			barn_guest.position = BARN + Vector3(0, 0, 0.6)
+			barn_guest.heading = 0.0
+			barn_guest.do_now("cheer", 2.6)
+			barn_guest.act = "cheer"
+			barn_guest.act_len = 2.6
+			barn_guest.act_t = 2.6
+			barn_guest.say(1.0)
+			Sfx.play("fanfare", BARN, 0.8)
+			main.fx.confetti(BARN + Vector3(0, 1.6, 2.6), 40)
+			main.cheer_all(BARN)
+		barn_guest.position.z = BARN.z + 0.6 + 2.0 * (smoothstep(0.35, 0.75, u) - smoothstep(3.0, 3.5, u))
+		if u > 3.3:
+			barn_want = 0.0
+		if u > 4.2:
+			barn_guest.visible = false
+			barn_t = -1.0
+			Sfx.play("door", BARN, 0.7, 0.9)
+	barn_open = lerpf(barn_open, barn_want, minf(1.0, dt * 9.0))
+	barn_skel.set_bone_pose_rotation(barn_skel.find_bone("doorL"), Quaternion.from_euler(Vector3(0, -1.9 * barn_open, 0)))
+	barn_skel.set_bone_pose_rotation(barn_skel.find_bone("doorR"), Quaternion.from_euler(Vector3(0, 1.9 * barn_open, 0)))
+	if hay_t >= 0.0:
+		hay_t += dt
+		var y := -0.6 + 1.6 * smoothstep(0.1, 0.3, hay_t) + 0.25 * sin(clampf((hay_t - 0.2) / 0.35, 0, 1) * PI) - 1.6 * smoothstep(1.9, 2.2, hay_t)
+		if hay_t - dt < 0.12 and hay_t >= 0.12:
+			hay_guest.say(1.0)
+			hay_guest.heading = 0.4
+			hay_guest.act = "wave"
+			hay_guest.act_len = 2.0
+			hay_guest.act_t = 2.0
+			hay_guest.emote("heart")
+		hay_guest.visible = hay_t < 2.3
+		hay_guest.position.y = y
+		if hay_t > 2.4:
+			hay_t = -1.0
+
+
+func _tractor(dt: float) -> void:
+	drive = maxf(0.0, drive - dt)
+	track_v = lerpf(track_v, 3.4 if drive > 0.0 else 0.0, minf(1.0, dt * 1.4))
+	track_d += track_v * dt
+	var a := track_pose(track_d)
+	var c := track_pose(track_d - 2.75)
+	var bump := absf(sin(t * 13.0)) * 0.035 * minf(1.0, track_v)
+	tractor.position = a[0] + Vector3(0, bump, 0)
+	tractor.rotation = Vector3(0, a[1], sin(t * 11.0) * 0.015 * track_v)
+	cart.position = c[0] + Vector3(0, absf(sin(t * 12.0 + 1.0)) * 0.03 * minf(1.0, track_v), 0)
+	cart.rotation.y = c[1]
+	for w in [["wheelBL", 0.56], ["wheelBR", 0.56], ["wheelFL", 0.35], ["wheelFR", 0.35]]:
+		tractor_skel.set_bone_pose_rotation(tractor_skel.find_bone(w[0]), Quaternion(Vector3.RIGHT, fposmod(track_d / w[1], TAU)))
+	for w in ["wheelBL", "wheelBR"]:
+		cart_skel.set_bone_pose_rotation(cart_skel.find_bone(w), Quaternion(Vector3.RIGHT, fposmod(track_d / 0.41, TAU)))
+	if driver:
+		driver.position = tractor.position + tractor.basis * Vector3(0, 0.95, -0.42)
+		driver.heading = a[1]
+	engine.position = tractor.position
+	engine.volume_db = linear_to_db(maxf(0.001, track_v / 3.4)) - 14.0
+	engine.pitch_scale = 0.8 + track_v * 0.09
+	if track_v > 0.05 and not engine.playing:
+		engine.play()
+	elif track_v < 0.03 and engine.playing:
+		engine.stop()
+	if track_v > 1.0 and fmod(t, 0.4) < dt:
+		main.fx.dust(tractor.position + tractor.basis * Vector3(0.24, 1.7, 0.7), 0.6)
+
+
+func _rain(dt: float) -> void:
+	rain = maxf(0.0, rain - dt)
+	rain_k = move_toward(rain_k, 1.0 if rain > 0.0 else 0.0, dt * 0.7)
+	if rain_mm.visible:
+		var mm := rain_mm.multimesh
+		for i in mm.instance_count:
+			var on := i < mm.instance_count * rain_k
+			var x := fposmod(i * 7.31, 17.0) - 8.5
+			var z := fposmod(i * 3.77, 20.0) - 10.0
+			var y := fposmod(9.0 - t * (13.0 + i % 5) - i * 1.37, 10.0)
+			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(x, y, z) if on else Vector3(0, -50, 0)))
+		if fmod(t, 0.14) < dt and rain_k > 0.4:
+			ripple(POND + Vector3(randf_range(-1.3, 1.3), 0, randf_range(-1.3, 1.3)), 0.8)
+		if fmod(t, 1.5) < dt and rain > 0.0:
+			var p := Vector3(randf_range(-HX, HX), 0, randf_range(-HZ, HZ)) * 0.9
+			if zone_free(p):
+				plant(p)
+		rain_snd.volume_db = linear_to_db(maxf(0.001, rain_k)) - 12.0
+		if rain_k <= 0.0:
+			rain_mm.visible = false
+			rain_snd.stop()
+			bow_t = 14.0
+			if not main.night:
+				Sfx.ui("sparkle", 0.7)
+				main.cheer_all(Vector3(0, 6, -20))
+	bow_t = maxf(0.0, bow_t - dt)
+	bow_k = move_toward(bow_k, 1.0 if bow_t > 0.0 and not main.night else 0.0, dt * 0.55)
+	bow_mat.set_shader_parameter("amount", bow_k)
+

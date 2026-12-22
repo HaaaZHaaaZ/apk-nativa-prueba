@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0.0 (Godot 3D, rama godot-3d) - 2026-12-22
+
+Rehecho entero, pensado para niños de 2 años: todo responde al instante, no se puede fallar, no hay que leer y se puede jugar con varios dedos.
+
+- **Animales nuevos esculpidos** en un mismo estilo de juguete (una malla suave con esqueleto, sin modelos de terceros): cerdita, 3 cerditos, oveja, vaca, caballo, gallina, 3 pollitos, pato, conejo y perrito. Con parpadeo, boca, orejas y cola de muelle y cuerpo que se estira y aplasta.
+- **Arrastrar animales**: cuelgan del dedo. Al soltarlos rebotan en la cama elástica, nadan en el estanque, se embarran, bajan por el tobogán, montan a caballito o pasean en el carrito del tractor.
+- **Entre animales**: besitos, pilla-pilla, a caballito, desfile, corro, charlas, tobogán por turnos y fútbol.
+- **Tocar**: saludo, voltereta y cosquillas según los toques seguidos; aparece el nombre del animal. El árbol da manzanas, el granero hace «cucú», la paja esconde un pollito, el tractor arranca, y el suelo planta flores que suenan como un xilófono.
+- **Botones**: comida, burbujas que se explotan, pelotas, baile a compás, lluvia con arcoíris, día/noche.
+- **Regalos** en globo cada 14 estrellas, con sombreros que se quedan guardados.
+- **Física real** para pelotas y comida; muelles en animales, cama elástica, paja y botones.
+- **Música propia** de día y nana de noche, y efectos nuevos suaves.
+- **Interfaz** sin texto: botones de gelatina con iconos 3D, anillo de estrellas, portada animada; vertical y horizontal.
+- La resolución 3D se ajusta sola en móviles modestos. Silencio: mantener pulsado el altavoz. Salir: «atrás» dos veces.
+- Se retiran los modelos de Quaternius (ya no hacen falta).
+
 ## 1.3.1 (Godot 3D, rama godot-3d) - 2026-12-09
 
 - **Interfaz pulida** (ui.gd): entrada suave con fundido+rebote (tarjeta, botones, burbuja, dock)
