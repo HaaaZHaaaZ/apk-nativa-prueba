@@ -69,7 +69,7 @@ func _ready() -> void:
 	world.build()
 	camera = Camera3D.new()
 	camera.fov = 34.0
-	camera.far = 140.0
+	camera.far = 170.0
 	add_child(camera)
 	camera.make_current()
 	director = Director.new()
@@ -121,25 +121,17 @@ func _demo(what: String) -> void:
 
 func _cast() -> void:
 	var cast := [["pig", Vector3(0.6, 0, 1.6)], ["piglet", Vector3(-0.9, 0, 2.8)], ["piglet_spot", Vector3(1.9, 0, 3.0)], ["piglet", Vector3(-0.2, 0, 4.2)],
-		["sheep", Vector3(-1.7, 0, -2.9)], ["cow", Vector3(1.6, 0, -1.6)], ["pony", Vector3(-3.9, 0, 6.2)],
+		["sheep", Vector3(-2.0, 0, -3.4)], ["cow", Vector3(1.7, 0, -1.8)], ["pony", Vector3(-3.0, 0, 5.6)],
 		["hen", Vector3(1.0, 0, 5.6)], ["chick", Vector3(1.7, 0, 6.3)], ["chick", Vector3(0.6, 0, 6.6)], ["chick", Vector3(2.2, 0, 5.4)],
 		["duck", World.POND + Vector3(0.4, 0, 0.4)], ["bunny", Vector3(-1.8, 0, 5.6)], ["puppy", Vector3(-0.6, 0, -0.6)]]
-	var pigs := 0
-	var birds := 0
-	var others := 0
+	var n := {}
 	for c in cast:
 		var k: Critter = make_critter(c[0])
 		k.position = c[1]
-		if k.kind.begins_with("pig"):
-			k.bed = World.HOUSE + [Vector3(0.0, 0, -0.55), Vector3(-1.05, 0, 0.35), Vector3(1.05, 0, 0.30), Vector3(0.05, 0, 0.75)][pigs]
-			pigs += 1
-		elif k.def.gait == "bird":
-			var a := birds * TAU / 5.0
-			k.bed = World.NEST + (Vector3.ZERO if birds == 0 else Vector3(cos(a) * 0.55, 0, sin(a) * 0.55)) + Vector3(0, 0.12, 0)
-			birds += 1
-		else:
-			k.bed = [Vector3(-1.4, 0, -3.3), Vector3(1.4, 0, -2.7), Vector3(-0.1, 0, -1.0), Vector3(-1.6, 0, -1.5), Vector3(0.0, 0, -4.4)][others]
-			others += 1
+		var i: int = n.get(k.home, 0)
+		n[k.home] = i + 1
+		k.bed = World.HOMES[k.home].at + {"pig": [Vector3(0.0, 0, -0.50), Vector3(-1.05, 0, 0.40), Vector3(1.05, 0, 0.40), Vector3(0.0, 0, 0.80)],
+			"hen": [Vector3(0.0, 0, -0.35), Vector3(-0.62, 0, 0.35), Vector3(0.62, 0, 0.35), Vector3(0.0, 0, 0.55)]}.get(k.home, [Vector3(0, 0, -0.15)])[i]
 		if k.kind == "hen":
 			hen = k
 		k.heading = randf_range(-0.8, 0.8)
@@ -182,19 +174,22 @@ func zone_at(p: Vector3) -> String:
 	return ""
 
 
-func in_house(p: Vector3) -> bool:
-	return absf(p.x - World.HOUSE.x) < 1.6 and absf(p.z - World.HOUSE.z) < 1.3
+## Casa (especie) en cuyo interior está el punto, o "".
+func in_house(p: Vector3) -> String:
+	return World.home_near(p, -0.12)
 
 
-const ROUND := [[World.TREE, 0.45], [World.NEST, 0.85], [Vector3(-5.2, 0, 4.7), 0.8], [Vector3(-5.3, 0, 6.1), 0.8],
-	[Vector3(4.35, 0, -6.2), 0.75], [Vector3(4.35, 0, -5.0), 0.75], [Vector3(4.35, 0, -3.8), 0.75], [Vector3(4.35, 0, -2.6), 0.7]]
+const ROUND := [[World.TREE, 0.45], [World.HAY, 0.8], [World.HAY2, 0.8],
+	[World.SLIDE + Vector3(0, 0, -2.1), 0.75], [World.SLIDE + Vector3(0, 0, -0.9), 0.75], [World.SLIDE + Vector3(0, 0, 0.3), 0.75], [World.SLIDE + Vector3(0, 0, 1.5), 0.7]]
 
 
 ## Rumbo que rodea los obstáculos por el lado más corto y no empuja a los demás.
 func steer(c: Critter, dir: Vector3, to: Vector3) -> Vector3:
 	var d := dir
 	var obs := ROUND.duplicate()
-	obs.append([World.HOUSE, 2.05])
+	for k in World.HOMES:
+		var hm: Dictionary = World.HOMES[k]
+		obs.append([hm.at, maxf(hm.hx, hm.hz) * 1.12])
 	if zone_at(to) != "pond":
 		obs.append([World.POND, World.POND_R + 0.05])
 	if zone_at(to) != "tramp":
@@ -238,19 +233,19 @@ func keep_in(c: Critter) -> void:
 	if c.position.y > 0.6:
 		return
 	for o in ROUND:
-		if c.bed.distance_to(o[0]) < 1.0 and (c.asleep or c.act == "yawn"):
-			continue
 		_push_out(c, o[0], o[1] + c.def.r * 0.45)
-	var h := c.position - World.HOUSE
-	if in_house(c.position):
+	if in_house(c.position) != "":
 		return
-	var hx: float = 1.75 + c.def.r * 0.5
-	var hz: float = 1.45 + c.def.r * 0.5
-	if absf(h.x) < hx and absf(h.z) < hz:
-		if hx - absf(h.x) < hz - absf(h.z):
-			c.position.x = World.HOUSE.x + signf(h.x) * hx
-		else:
-			c.position.z = World.HOUSE.z + signf(h.z) * hz
+	for k in World.HOMES:
+		var hm: Dictionary = World.HOMES[k]
+		var h: Vector3 = c.position - hm.at
+		var hx: float = hm.hx + c.def.r * 0.5
+		var hz: float = hm.hz + c.def.r * 0.5
+		if absf(h.x) < hx and absf(h.z) < hz:
+			if hx - absf(h.x) < hz - absf(h.z):
+				c.position.x = hm.at.x + signf(h.x) * hx
+			else:
+				c.position.z = hm.at.z + signf(h.z) * hz
 
 
 func _push_out(c: Critter, at: Vector3, r: float) -> void:
@@ -263,8 +258,8 @@ func _push_out(c: Critter, at: Vector3, r: float) -> void:
 ## Un sitio libre al azar por el que pasear.
 func spot() -> Vector3:
 	for i in 20:
-		var p := Vector3(randf_range(-5.4, 5.4), 0, randf_range(-5.2, 7.0))
-		if world.zone_free(p) and zone_at(p) == "" and Vector2(p.x - World.HAY.x, p.z - 5.4).length() > 1.8 and p.distance_to(World.TREE) > 1.2:
+		var p := Vector3(randf_range(-6.2, 6.2), 0, randf_range(-7.0, 10.0))
+		if world.zone_free(p) and zone_at(p) == "" and p.distance_to(World.HAY) > 1.4 and p.distance_to(World.HAY2) > 1.4 and p.distance_to(World.TREE) > 1.2:
 			return p
 	return Vector3(0, 0, 2)
 
@@ -291,8 +286,8 @@ func _separate(dt: float) -> void:
 
 # ===================================================================== tobogán y aterrizajes con premio
 
-const RAMP_A := Vector3(4.35, 2.02, -5.45)
-const RAMP_B := Vector3(4.35, 0.34, -1.75)
+const RAMP_A := World.SLIDE + Vector3(0, 2.02, -1.35)
+const RAMP_B := World.SLIDE + Vector3(0, 0.34, 2.35)
 
 
 func ramp_y(z: float) -> float:
@@ -304,7 +299,7 @@ func take_slide(c: Critter) -> void:
 	var s := World.SLIDE
 	c.tasks.push_front({k = "path", pts = [
 		[s + Vector3(0, 0, -3.0), 0.4], [s + Vector3(0, 1.98, -1.95), 1.3, "climb"], [RAMP_A, 0.35],
-		[RAMP_B, 0.95, "slide"], [Vector3(RAMP_B.x - 0.3, 0, -0.55), 0.42, "hop"]]})
+		[RAMP_B, 0.95, "slide"], [Vector3(RAMP_B.x - 0.4, 0, RAMP_B.z + 1.1), 0.42, "hop"]]})
 
 
 func leave_slide(c: Critter) -> void:
@@ -316,7 +311,7 @@ func leave_slide(c: Critter) -> void:
 func try_special_landing(c: Critter) -> bool:
 	var p := c.position
 	if absf(p.x - World.SLIDE.x) < 0.75 and p.z > RAMP_A.z - 0.9 and p.z < RAMP_B.z and p.y > 0.3 and p.y < ramp_y(p.z) + 0.25:
-		c.tasks = [{k = "path", pts = [[RAMP_B, 0.95 * clampf((RAMP_B.z - p.z) / 3.7, 0.3, 1.0), "slide"], [Vector3(RAMP_B.x - 0.3, 0, -0.55), 0.42, "hop"]]}, {k = "act", name = "cheer", sec = 0.8}]
+		c.tasks = [{k = "path", pts = [[RAMP_B, 0.95 * clampf((RAMP_B.z - p.z) / 3.7, 0.3, 1.0), "slide"], [Vector3(RAMP_B.x - 0.4, 0, RAMP_B.z + 1.1), 0.42, "hop"]]}, {k = "act", name = "cheer", sec = 0.8}]
 		c.mode = Critter.Mode.FREE
 		c.task = c.tasks.pop_front()
 		c.task.from = p
@@ -593,10 +588,17 @@ func _press(p: Vector2) -> Dictionary:
 		return {mode = "critter", obj = best}
 	# 5) juguetes del decorado
 	for q in [[world.tractor.position + Vector3(0, 1.0, 0), 1.3, "tractor"], [world.cart.position + Vector3(0, 0.6, 0), 0.9, "tractor"],
-			[World.TREE + Vector3(0, 2.4, 0), 1.35, "tree"], [World.BARN + Vector3(0, 2.0, 1.0), 2.3, "barn"], [World.HAY + Vector3(0, 0.6, 0), 0.75, "hay0"], [World.HAY + Vector3(0, 0.6, 1.45), 0.75, "hay1"],
-			[World.TRAMP + Vector3(0, 0.45, 0), 1.2, "tramp"], [World.HOUSE + Vector3(0, 1.4, 0), 1.7, "house"], [World.SLIDE + Vector3(0, 1.0, 0.3), 1.2, "slide"]]:
+			[World.TREE + Vector3(0, 2.4, 0), 1.35, "tree"], [World.BARN + Vector3(0, 2.0, 1.0), 2.3, "barn"], [World.HAY + Vector3(0, 0.6, 0), 0.75, "hay0"], [World.HAY2 + Vector3(0, 0.6, 0), 0.75, "hay1"],
+			[World.TRAMP + Vector3(0, 0.45, 0), 1.2, "tramp"], [World.SLIDE + Vector3(0, 1.0, 0.3), 1.2, "slide"]]:
 		if _hit(q[0], q[1], p) < 1.0:
 			_toy(q[2])
+			_star()
+			_buzz()
+			return {mode = "none"}
+	for k in World.HOMES:
+		var hm: Dictionary = World.HOMES[k]
+		if _hit(hm.at + Vector3(0, 1.2, 0.2), hm.hx * 0.95, p) < 1.0:
+			visit_home(k)
 			_star()
 			_buzz()
 			return {mode = "none"}
@@ -608,7 +610,7 @@ func _press(p: Vector2) -> Dictionary:
 			_star()
 		elif zone_at(g) == "mud":
 			splash(g, 0.8, true)
-		elif g.length() < 24.0:
+		elif g.length() < 28.0:
 			world.plant(g)
 			_star()
 	return {mode = "ground", last = g}
@@ -649,7 +651,7 @@ func _drag(f: Dictionary) -> void:
 				f.last = g
 				if zone_at(g) == "pond":
 					splash(g, 0.5)
-				elif g.length() < 24.0:
+				elif g.length() < 28.0:
 					world.plant(g)
 				# los animalitos siguen al dedo
 				if absf(g.x) < World.HX and absf(g.z) < World.HZ:
@@ -692,13 +694,20 @@ func _toy(n: String) -> void:
 			l.sort_custom(func(a: Critter, b: Critter) -> bool: return a.position.distance_to(World.SLIDE) < b.position.distance_to(World.SLIDE))
 			for i in mini(3, l.size()):
 				director.send_to_slide(l[i], i * 1.4)
-		"house":
-			Sfx.play("door", World.HOUSE, 0.8)
-			for c in critters:
-				if c.kind.begins_with("piglet") and c.free_to_play():
-					c.busy = true
-					c.go(World.HOUSE + Vector3(0, 0, 2.5), 1.3, 0.35).follow([[World.HOUSE + Vector3(0, 0, 0.9), 0.8], [c.bed, 0.5]]).act_for("cheer", 1.4).go(spot(), 1.2)
-					c.call_fn(func() -> void: c.busy = false)
+
+
+## Tocar una casa: sus dueños corren a meterse, saludan por el tejado abierto y vuelven a salir.
+func visit_home(k: String) -> void:
+	Sfx.play("door", World.HOMES[k].at, 0.8)
+	world.homes[k].v += 5.0
+	for c in critters:
+		if c.home == k and c.mode == Critter.Mode.FREE and not c.swim and not c.asleep:
+			c.stop_all()
+			c.busy = true
+			c.enter_home(1.35)
+			c.call_fn(func() -> void: c.say(0.9))
+			c.call_fn(c.look_at_camera).act_for("wave", 1.6).go(spot(), 1.1, 0.5)
+			c.call_fn(func() -> void: c.busy = false)
 
 
 func _invite(at: Vector3, n: int) -> void:
@@ -940,8 +949,8 @@ func _fit_camera() -> void:
 	var top := 120.0 if wide else 235.0
 	var bottom := vs.y - (120.0 if wide else 178.0)
 	var pitch := _pitch()
-	fit_d = 60.0
-	for d10 in range(150, 600, 5):
+	fit_d = 70.0
+	for d10 in range(200, 700, 5):
 		var d := d10 / 10.0
 		var z := 0.0
 		var a := INF
@@ -953,7 +962,7 @@ func _fit_camera() -> void:
 			b = camera.unproject_position(Vector3(0, 0.2, World.HZ)).y
 			var mid := (a + b) / 2.0 - (top + bottom) / 2.0
 			z += mid * d * 0.0011 * (720.0 / minf(vs.x, vs.y))
-		side = camera.unproject_position(Vector3(World.HX, 0.5, World.HZ - 1.0)).x
+		side = camera.unproject_position(Vector3(World.HX, 0.5, World.HZ - 1.5)).x
 		var ok_v := (b - a) < (bottom - top) * (1.22 if wide else 1.04)
 		if side < vs.x + 6.0 and ok_v:
 			fit_d = d
@@ -988,7 +997,7 @@ func _camera(dt: float) -> void:
 			focus = null
 		else:
 			at = focus.global_position * 0.82 + Vector3(0, 0.6, 0) + Vector3(0, 0, fit_z) * 0.1
-			d = minf(d, fit_d * 0.56)
+			d = minf(d, fit_d * 0.48)
 	var k := minf(1.0, dt * 2.3)
 	cam_at = cam_at.lerp(at, k)
 	cam_d = lerpf(cam_d, d, k) if intro >= 1.0 else cam_d

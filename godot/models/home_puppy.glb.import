@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bgdc03rlohvq5"
-path="res://.godot/imported/basket_nest.glb-6158313237861c40ae634f7ef0565782.scn"
+uid="uid://b8e865v2tcwdj"
+path="res://.godot/imported/home_puppy.glb-8465975b47bc9b425d712b7881c4018e.scn"
 
 [deps]
 
-source_file="res://models/basket_nest.glb"
-dest_files=["res://.godot/imported/basket_nest.glb-6158313237861c40ae634f7ef0565782.scn"]
+source_file="res://models/home_puppy.glb"
+dest_files=["res://.godot/imported/home_puppy.glb-8465975b47bc9b425d712b7881c4018e.scn"]
 
 [params]
 
@@ -23,14 +23,14 @@ nodes/root_scale=1.0
 nodes/import_as_skeleton_bones=false
 nodes/use_name_suffixes=true
 nodes/use_node_type_suffixes=true
-meshes/ensure_tangents=true
-meshes/generate_lods=true
-meshes/create_shadow_meshes=true
+meshes/ensure_tangents=false
+meshes/generate_lods=false
+meshes/create_shadow_meshes=false
 meshes/light_baking=1
 meshes/lightmap_texel_size=0.2
 meshes/force_disable_compression=false
 skins/use_named_skins=true
-animation/import=true
+animation/import=false
 animation/fps=30
 animation/trimming=false
 animation/remove_immutable_tracks=true

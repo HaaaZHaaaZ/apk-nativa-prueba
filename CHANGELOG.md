@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0 (Godot 3D, rama godot-3d) - 2026-12-22
+
+- **Una casa para cada especie**, con diseño propio: cerditos, vaca (tejado a manchas), gallina y pollitos, oveja (tejado de lana), caballo (estrellas), pato (junto al estanque), conejo (madriguera) y perrito (hueso).
+- De noche cada animal entra por su puerta y duerme dentro; el tejado se abre para verlo y las casas brillan.
+- Tocar una casa hace que sus dueños entren corriendo y saluden. De día también la visitan por su cuenta.
+- **Corral un 57 % mas grande** (14,4 x 22,4), con todo recolocado y mas sitio libre en el centro.
+- Animales un poco mas grandes en pantalla. El pato ya no se queda atascado al salir del agua.
+
 ## 2.0.0 (Godot 3D, rama godot-3d) - 2026-12-22
 
 Rehecho entero, pensado para niños de 2 años: todo responde al instante, no se puede fallar, no hay que leer y se puede jugar con varios dedos.

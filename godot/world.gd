@@ -4,21 +4,31 @@ extends Node3D
 ## granero sorpresa, tractor, flores musicales, lluvia y arcoíris, día y noche.
 ## La cámara mira desde +Z hacia -Z.
 
-const HX := 6.4
-const HZ := 8.0
-const HOUSE := Vector3(-4.15, 0, -6.1)
-const SLIDE := Vector3(4.35, 0, -4.1)
-const TREE := Vector3(0.55, 0, -6.6)
-const POND := Vector3(-3.95, 0, 0.2)
+const HX := 7.2
+const HZ := 11.2
+## Casa de cada especie: sitio, medio ancho, medio fondo y modelo. Todas miran a la cámara (+Z).
+const HOMES := {
+	"pig": {at = Vector3(-5.05, 0, -9.35), hx = 1.75, hz = 1.42, model = "house"},
+	"cow": {at = Vector3(-1.15, 0, -9.05), hx = 1.70, hz = 1.72, model = "home_cow"},
+	"hen": {at = Vector3(2.35, 0, -9.5), hx = 1.28, hz = 1.18, model = "home_hen"},
+	"sheep": {at = Vector3(-5.45, 0, -5.55), hx = 1.38, hz = 1.32, model = "home_sheep"},
+	"pony": {at = Vector3(5.25, 0, -0.95), hx = 1.58, hz = 1.65, model = "home_pony"},
+	"duck": {at = Vector3(-5.95, 0, 2.75), hx = 1.00, hz = 1.00, model = "home_duck"},
+	"bunny": {at = Vector3(-5.70, 0, 6.35), hx = 1.20, hz = 1.15, model = "home_bunny"},
+	"puppy": {at = Vector3(5.80, 0, 5.1), hx = 1.02, hz = 1.05, model = "home_puppy"},
+}
+const SLIDE := Vector3(5.55, 0, -7.3)
+const TREE := Vector3(1.9, 0, -5.3)
+const POND := Vector3(-4.45, 0, -0.35)
 const POND_R := 1.95
-const TRAMP := Vector3(4.35, 0, 1.7)
+const TRAMP := Vector3(-2.35, 0, 8.5)
 const TRAMP_R := 1.25
-const MUD := Vector3(3.7, 0, 5.75)
-const MUD_R := Vector2(1.75, 1.25)
-const NEST := Vector3(2.25, 0, -6.9)
-const HAY := Vector3(-5.2, 0, 4.7)
-const BARN := Vector3(-1.2, 0, -14.6)
-const TRACK := Vector3(8.6, 10.2, 0.0)   # medio ancho, medio largo, centro z
+const MUD := Vector3(4.55, 0, 9.1)
+const MUD_R := Vector2(1.9, 1.25)
+const HAY := Vector3(-6.25, 0, 9.95)
+const HAY2 := Vector3(-4.75, 0, 10.35)
+const BARN := Vector3(-0.8, 0, -18.4)
+const TRACK := Vector3(9.4, 13.4, 0.0)   # medio ancho, medio largo, centro z
 const SCALE_C: Array[int] = [0, 2, 4, 7, 9, 12, 14, 16]
 
 var main
@@ -35,8 +45,7 @@ var fol: ShaderMaterial
 var tramp_skel: Skeleton3D
 var tramp_y := 0.0
 var tramp_v := 0.0
-var house_skel: Skeleton3D
-var roof_open := 0.0
+var homes := {}             # especie -> {skel, roof, open, mat}
 var tree: Node3D
 var tree_skel: Skeleton3D
 var tree_shake := 0.0
@@ -101,8 +110,8 @@ func _light() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 44.0
-	env.fog_depth_end = 120.0
+	env.fog_depth_begin = 54.0
+	env.fog_depth_end = 135.0
 	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -110,7 +119,7 @@ func _light() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 46.0
+	sun.directional_shadow_max_distance = 58.0
 	sun.shadow_blur = 1.6
 	sun.shadow_bias = 0.08
 	sun.shadow_normal_bias = 2.0
@@ -122,7 +131,7 @@ func _light() -> void:
 
 
 func height(x: float, z: float) -> float:
-	var r := Vector2(x / 1.0, (z + 1.0) / 1.22).length()
+	var r := Vector2(x, (z + 2.0) / 1.42).length()
 	var k := smoothstep(13.5, 34.0, r)
 	return k * (3.2 + 2.4 * sin(x * 0.17 + 1.0) * cos(z * 0.13) + 1.3 * sin(x * 0.31 + z * 0.23)) * (1.0 if z < 6.0 else 0.25)
 
@@ -204,9 +213,9 @@ func _nature() -> void:
 	fol.set_shader_parameter("sway", 0.22)
 	var tufts := []
 	var tc := []
-	for i in 520:
-		var x := randf_range(-19, 19)
-		var z := randf_range(-22, 15)
+	for i in 640:
+		var x := randf_range(-20, 20)
+		var z := randf_range(-27, 18)
 		if not _outside(x, z) or Vector2(x - BARN.x, z - BARN.z).length() < 3.2:
 			continue
 		var s := randf_range(0.8, 1.7)
@@ -218,7 +227,7 @@ func _nature() -> void:
 	var pal := [Color("ffffff"), Color("ffb3c8"), Color("ffe27a"), Color("c9b6ff"), Color("ffc09a")]
 	for i in 34:      # corrillos de flores del mismo color
 		var cx := randf_range(-15, 15)
-		var cz := randf_range(-18, 13)
+		var cz := randf_range(-22, 16)
 		var c: Color = pal[i % 5]
 		for k in 4:
 			var x := cx + randf_range(-0.7, 0.7)
@@ -234,14 +243,15 @@ func _nature() -> void:
 	var trees := []
 	var bushes := []
 	for q in [Vector2(-11.8, -8), Vector2(-11.2, 2.5), Vector2(11.6, -5), Vector2(11.4, 6), Vector2(-7.4, -14.2), Vector2(5.0, -14.6), Vector2(9.8, -13.4), Vector2(-13.5, -15), Vector2(14.5, -16), Vector2(1.5, -21), Vector2(-7, -23), Vector2(9, -23), Vector2(-17, -3), Vector2(17, -9), Vector2(-18, -20), Vector2(20, -21), Vector2(16, 2)]:
+		q = Vector2(q.x * 1.08, q.y * 1.32)
 		var s := randf_range(1.0, 1.45)
 		trees.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(s, s, s)), Vector3(q.x, height(q.x, q.y) - 0.05, q.y)))
 	for i in 26:
 		var a := randf() * TAU
 		var r := randf_range(11.0, 20.0)
 		var x := cos(a) * r
-		var z := sin(a) * r * 1.2 - 2.0
-		if _outside(x, z) and z < 9.0 and Vector2(x - BARN.x, z - BARN.z).length() > 3.6:
+		var z := sin(a) * r * 1.35 - 2.0
+		if _outside(x, z) and z < 11.0 and Vector2(x - BARN.x, z - BARN.z).length() > 3.6:
 			var s := randf_range(0.8, 1.6)
 			bushes.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, height(x, z) - 0.05, z)))
 	add_child(Toy.scatter("tree_far", trees, soft))
@@ -249,7 +259,7 @@ func _nature() -> void:
 	var rocks := []
 	for i in 9:
 		var a := TAU * i / 9.0 + 0.3
-		rocks.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * randf_range(0.55, 1.0)), POND + Vector3(cos(a) * (POND_R + 0.32), -0.04, sin(a) * (POND_R + 0.32))) if i % 3 != 1 else Transform3D(Basis().scaled(Vector3.ONE * 0.8), Vector3(9.9, 0, -9.0 + i)))
+		rocks.append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * randf_range(0.55, 1.0)), POND + Vector3(cos(a) * (POND_R + 0.32), -0.04, sin(a) * (POND_R + 0.32))) if i % 3 != 1 else Transform3D(Basis().scaled(Vector3.ONE * 0.8), Vector3(11.0, 0, -11.0 + i)))
 	add_child(Toy.scatter("rock", rocks, Toy.material()))
 	for i in 7:
 		var c := Toy.make("cloud", Color.WHITE, randf_range(1.0, 1.9))
@@ -286,8 +296,8 @@ func _nature() -> void:
 
 func _fence() -> void:
 	var xf := []
-	var nx := 8
-	var nz := 10
+	var nx := 9
+	var nz := 14
 	for i in nx:
 		var x := -HX + i * 1.6
 		xf.append(Transform3D(Basis(), Vector3(x, 0, -HZ)))
@@ -300,12 +310,18 @@ func _fence() -> void:
 
 
 func _toys() -> void:
-	var house := Toy.make("house")
-	house.position = HOUSE
-	add_child(house)
-	house_skel = Toy.skeleton(house)
+	for k in HOMES:
+		var d: Dictionary = HOMES[k]
+		var h := Toy.make(d.model)
+		h.position = d.at
+		var mt := Toy.material(Color.WHITE, false)
+		for mi: MeshInstance3D in h.find_children("*", "MeshInstance3D", true, false):
+			mi.material_override = mt
+		add_child(h)
+		var sk := Toy.skeleton(h)
+		homes[k] = {skel = sk, roof = sk.find_bone("roof"), open = 0.0, v = 0.0, mat = mt}
 	lamp = OmniLight3D.new()
-	lamp.position = HOUSE + Vector3(0, 1.5, 0.3)
+	lamp.position = HOMES.pig.at + Vector3(0, 1.5, 0.3)
 	lamp.light_color = Color("ffc06a")
 	lamp.omni_range = 5.5
 	add_child(lamp)
@@ -325,10 +341,7 @@ func _toys() -> void:
 	tr.position = TRAMP
 	add_child(tr)
 	tramp_skel = Toy.skeleton(tr)
-	var ne := Toy.make("basket_nest", Color.WHITE, 1.35)
-	ne.position = NEST
-	add_child(ne)
-	for q in [[HAY, 0.3], [HAY + Vector3(-0.1, 0, 1.45), -0.1]]:
+	for q in [[HAY, 0.3], [HAY2, -0.25]]:
 		var h := Toy.make("haybale", Color.WHITE, 1.05)
 		h.position = q[0]
 		h.rotation.y = q[1]
@@ -372,7 +385,7 @@ func _weather() -> void:
 	dm.radial_segments = 6
 	dm.rings = 3
 	mm.mesh = dm
-	mm.instance_count = 170
+	mm.instance_count = 230
 	rain_mm = MultiMeshInstance3D.new()
 	rain_mm.multimesh = mm
 	var m := StandardMaterial3D.new()
@@ -387,13 +400,13 @@ func _weather() -> void:
 	rain_snd.volume_db = -60.0
 	add_child(rain_snd)
 	var q := QuadMesh.new()
-	q.size = Vector2(14.5, 7.0)
+	q.size = Vector2(16.5, 8.0)
 	bow_mat = ShaderMaterial.new()
 	bow_mat.shader = load("res://shaders/rainbow.gdshader")
 	var b := MeshInstance3D.new()
 	b.mesh = q
 	b.material_override = bow_mat
-	b.position = Vector3(0.6, 3.4, -9.0)
+	b.position = Vector3(0.3, 3.9, -12.3)
 	add_child(b)
 	for i in 14:
 		var f := MeshInstance3D.new()
@@ -408,7 +421,7 @@ func _weather() -> void:
 		fm.albedo_color = Color("fff59a")
 		f.material_override = fm
 		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		f.position = Vector3(randf_range(-7, 7), randf_range(0.8, 2.8), randf_range(-8, 8))
+		f.position = Vector3(randf_range(-8, 8), randf_range(0.8, 2.8), randf_range(-11, 11))
 		f.set_meta("base", f.position)
 		add_child(f)
 		flies.append(f)
@@ -433,12 +446,14 @@ func _bodies() -> void:
 		b.size = Vector3(x, y, z)
 		return b
 	for s in [-1.0, 1.0]:       # valla con pared invisible muy alta: nada se escapa del corral
-		add.call(bx.call(1.0, 30, 40), Vector3(s * (HX + 0.4), 14, 0))
+		add.call(bx.call(1.0, 30, 50), Vector3(s * (HX + 0.4), 14, 0))
 		add.call(bx.call(40, 30, 1.0), Vector3(0, 14, s * (HZ + 0.4)))
-		add.call(bx.call(0.3, 1.8, 2.8), HOUSE + Vector3(s * 1.68, 0.9, 0))
-	add.call(bx.call(3.6, 1.8, 2.9), HOUSE + Vector3(0, 0.9, 0))
+	for k in HOMES:       # el tejado a dos aguas hace rodar lo que cae encima
+		var d: Dictionary = HOMES[k]
+		add.call(bx.call(d.hx * 2.0, 1.6, d.hz * 2.0), d.at + Vector3(0, 0.8, 0))
+		for s in [-1.0, 1.0]:
+			add.call(bx.call(d.hx * 1.45, 0.3, d.hz * 2.3), d.at + Vector3(s * d.hx * 0.56, 1.7 + d.hx * 0.25, 0), Vector3(0, 0, -s * 0.6))
 	for s in [-1.0, 1.0]:
-		add.call(bx.call(2.7, 0.3, 3.3), HOUSE + Vector3(s * 0.98, 2.1, 0), Vector3(0, 0, -s * deg_to_rad(34)))
 		add.call(bx.call(0.15, 0.7, 3.9), SLIDE + Vector3(s * 0.60, 1.35, 0.5), Vector3(0.43, 0, 0))
 	add.call(bx.call(1.1, 0.2, 4.1), SLIDE + Vector3(0, 1.06, 0.55), Vector3(0.43, 0, 0))
 	add.call(bx.call(1.2, 1.8, 1.4), SLIDE + Vector3(0, 0.9, -2.0))
@@ -450,7 +465,8 @@ func _bodies() -> void:
 	tp.radius = 1.35
 	tp.height = 0.42
 	add.call(tp, TRAMP + Vector3(0, 0.21, 0))
-	add.call(bx.call(1.1, 1.1, 2.6), HAY + Vector3(0, 0.55, 0.7))
+	add.call(bx.call(1.1, 1.1, 1.1), HAY + Vector3(0, 0.55, 0))
+	add.call(bx.call(1.1, 1.1, 1.1), HAY2 + Vector3(0, 0.55, 0))
 
 
 # ===================================================================== juguetes que reaccionan
@@ -526,6 +542,15 @@ func plant(at: Vector3) -> void:
 		main.fx.sparkle(at)
 
 
+## Especie de la casa en la que está el punto ("" si está fuera). margin < 0: solo el interior.
+static func home_near(p: Vector3, margin: float) -> String:
+	for k in HOMES:
+		var d: Dictionary = HOMES[k]
+		if absf(p.x - d.at.x) < d.hx + margin and absf(p.z - d.at.z) < d.hz + margin:
+			return k
+	return ""
+
+
 func zone_free(p: Vector3) -> bool:
 	if absf(p.x) > HX - 0.4 or absf(p.z) > HZ - 0.4:
 		return false
@@ -533,7 +558,7 @@ func zone_free(p: Vector3) -> bool:
 		if f.position.distance_to(Vector3(p.x, 0, p.z)) < 0.55:
 			return false
 	return Vector2(p.x - POND.x, p.z - POND.z).length() > POND_R + 0.3 and Vector2(p.x - TRAMP.x, p.z - TRAMP.z).length() > 1.6 \
-		and not (absf(p.x - HOUSE.x) < 2.0 and absf(p.z - HOUSE.z) < 1.7) and not (absf(p.x - SLIDE.x) < 0.8 and absf(p.z - SLIDE.z) < 2.9)
+		and home_near(p, 0.35) == "" and not (absf(p.x - SLIDE.x) < 0.8 and absf(p.z - SLIDE.z) < 2.9)
 
 
 func start_rain() -> void:
@@ -590,13 +615,18 @@ func _process(dt: float) -> void:
 	tree_shake = maxf(0.0, tree_shake - dt * 1.1)
 	var sh := sin(t * 34.0) * 0.07 * tree_shake + sin(t * 1.3) * 0.012
 	tree_skel.set_bone_pose_rotation(tree_skel.find_bone("crown"), Quaternion.from_euler(Vector3(sh * 0.6, 0, sh)))
-	# el tejado se levanta cuando hay alguien dentro
-	var inside := false
+	# cada tejado se levanta (con rebote) cuando hay alguien dentro, y de noche las casas brillan
+	var busy_home := {}
 	for c: Critter in main.critters:
-		if absf(c.position.x - HOUSE.x) < 1.6 and absf(c.position.z - HOUSE.z) < 1.35 and c.position.y < 1.2:
-			inside = true
-	roof_open = lerpf(roof_open, 1.0 if inside else 0.0, minf(1.0, dt * 3.0))
-	house_skel.set_bone_pose_rotation(house_skel.find_bone("roof"), Quaternion.from_euler(Vector3(-1.45 * roof_open, 0, 0)))
+		if c.position.y < 1.4:
+			busy_home[home_near(c.position, -0.12)] = true
+	for k in homes:
+		var h: Dictionary = homes[k]
+		h.v += ((1.0 if busy_home.has(k) else 0.0) - h.open) * 60.0 * dt
+		h.v *= exp(-9.0 * dt)
+		h.open += h.v * dt
+		h.skel.set_bone_pose_rotation(h.roof, Quaternion.from_euler(Vector3(-1.5 * h.open, 0, 0)))
+		h.mat.set_shader_parameter("glow", 0.42 * (1.0 - day_k))
 	for h in hays:
 		h.v += -h.k * 190.0 * dt
 		h.v *= exp(-8.0 * dt)
@@ -612,7 +642,7 @@ func _process(dt: float) -> void:
 	for i in butterflies.size():
 		var b: Node3D = butterflies[i]
 		var u := t * 0.32 + i * 2.1
-		var np := Vector3(sin(u * 1.3 + i) * 5.0, 1.5 + sin(u * 3.1) * 0.5, cos(u) * 6.0 + 0.5)
+		var np := Vector3(sin(u * 1.3 + i) * 5.0, 1.5 + sin(u * 3.1) * 0.5, cos(u) * 8.5 + 0.5)
 		b.rotation = Vector3(0.35, atan2(np.x - b.position.x, np.z - b.position.z), 0)
 		b.position = np
 		b.visible = day_k > 0.4 and rain_k < 0.3
@@ -726,8 +756,8 @@ func _rain(dt: float) -> void:
 		var mm := rain_mm.multimesh
 		for i in mm.instance_count:
 			var on := i < mm.instance_count * rain_k
-			var x := fposmod(i * 7.31, 17.0) - 8.5
-			var z := fposmod(i * 3.77, 20.0) - 10.0
+			var x := fposmod(i * 7.31, 19.0) - 9.5
+			var z := fposmod(i * 3.77, 27.0) - 13.5
 			var y := fposmod(9.0 - t * (13.0 + i % 5) - i * 1.37, 10.0)
 			mm.set_instance_transform(i, Transform3D(Basis(), Vector3(x, y, z) if on else Vector3(0, -50, 0)))
 		if fmod(t, 0.14) < dt and rain_k > 0.4:

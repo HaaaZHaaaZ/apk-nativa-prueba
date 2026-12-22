@@ -17,11 +17,11 @@ func _process(dt: float) -> void:
 	scene_t = randf_range(3.0, 6.0)
 	if main.night or main.party > 0.0:
 		return
-	var free: Array = main.critters.filter(func(c: Critter) -> bool: return c.free_to_play() and not main.in_house(c.position))
+	var free: Array = main.critters.filter(func(c: Critter) -> bool: return c.free_to_play() and main.in_house(c.position) == "")
 	if free.size() < 3:
 		return
 	free.shuffle()
-	var opts := ["kiss", "kiss", "tag", "ride", "ball", "slide", "slide", "tramp", "greet", "chat"]
+	var opts := ["kiss", "kiss", "tag", "ride", "ride", "ball", "slide", "slide", "tramp", "greet", "chat"]
 	if free.size() > 7:
 		opts.append_array(["parade", "ring"])
 	opts.erase(last)
@@ -113,7 +113,7 @@ func _s_ride(free: Array) -> void:
 	if r == null:
 		return
 	_mark([h, r])
-	h.act_for("sit", 3.0)
+	h.act_for("sit", 7.5)
 	r.chase(h, 1.2, h.def.r + 0.5).call_fn(func() -> void:
 		if h.mode == Critter.Mode.FREE and r.position.distance_to(h.position) < 2.2:
 			r.mount(h, 11.0)
@@ -145,7 +145,7 @@ func _s_slide(free: Array) -> void:
 func send_to_slide(c: Critter, wait := 0.0) -> void:
 	var z := World.SLIDE
 	c.busy = true
-	c.go(z + Vector3(-1.75, 0, -1.2), 1.1, 0.5).go(z + Vector3(-1.1, 0, -3.15), 1.1, 0.4)
+	c.go(z + Vector3(-1.75, 0, -0.6), 1.1, 0.5).go(z + Vector3(-1.15, 0, -2.95), 1.1, 0.4)
 	if wait > 0.0:
 		c.act_for("sit", wait)
 	c.call_fn(func() -> void:
@@ -167,7 +167,7 @@ func _s_tramp(free: Array) -> void:
 func _s_greet(free: Array) -> void:
 	var c: Critter = free[0]
 	c.busy = true
-	c.go(Vector3(randf_range(-2.5, 2.0), 0, 6.3), 1.2, 0.4)
+	c.go(Vector3(randf_range(-0.4, 2.2), 0, 9.2), 1.2, 0.4)
 	c.call_fn(func() -> void:
 		c.look_at_camera()
 		c.say())
@@ -181,7 +181,7 @@ func _s_parade(free: Array) -> void:
 	if not lead.free_to_play():
 		return
 	free.erase(lead)
-	var way := [Vector3(-1.0, 0, 5.8), Vector3(1.6, 0, 3.2), Vector3(1.5, 0, -2.6), Vector3(-1.2, 0, -3.4), Vector3(-0.8, 0, 2.6), Vector3(-1.5, 0, 6.2)]
+	var way := [Vector3(0.6, 0, 8.8), Vector3(2.4, 0, 5.6), Vector3(1.9, 0, -2.2), Vector3(-1.6, 0, -4.6), Vector3(-1.4, 0, 3.0), Vector3(0.2, 0, 6.6)]
 	_mark([lead])
 	for p in way:
 		lead.go(p, 0.72, 0.6)
@@ -250,22 +250,20 @@ func next_for(c: Critter) -> void:
 		c.act_for("spin", 0.8)
 	elif r < 0.89:
 		c.go(World.POND + (c.position - World.POND).normalized() * (World.POND_R + 0.55), 0.9, 0.4).face(World.POND).act_for("drink", 1.6)
-	elif r < 0.93:
+	elif r < 0.92:
 		c.say(0.5)
+	elif r < 0.96:       # visita a su casa
+		c.busy = true
+		c.enter_home().call_fn(c.look_at_camera).act_for("sit", randf_range(1.5, 3.0)).go(main.spot(), 0.9, 0.5)
+		_end(c)
 	else:
 		c.jump(3.4)
 
 
-## De noche: cerditos a la casita, aves al nido y los demás se tumban juntitos.
+## De noche cada animal duerme en su casa.
 func to_bed(c: Critter) -> void:
 	c.busy = true
-	if c.kind.begins_with("pig"):
-		c.go(World.HOUSE + Vector3(0, 0, 2.5), 1.0, 0.35)
-		c.follow([[World.HOUSE + Vector3(0, 0, 0.9), 1.0], [c.bed, 0.7]])
-	elif c.def.gait == "bird":
-		c.go(World.NEST + Vector3(-0.5, 0, 1.35), 1.0, 0.4)
-		c.follow([[c.bed, 0.6, "hop"]])
-	else:
-		c.go(c.bed, 0.9, 0.3)
+	if main.in_house(c.position) != c.home:
+		c.enter_home(1.15)
 	c.call_fn(c.look_at_camera).act_for("yawn", 1.5).act_for("sleep", 9999.0)
 	_end(c)

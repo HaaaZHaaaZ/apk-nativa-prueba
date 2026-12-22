@@ -37,9 +37,9 @@ func carry(c: Critter, to: Vector3) -> void:
 	await get_tree().process_frame
 func sane(label: String) -> void:
 	for c: Critter in m.critters:
-		check(is_finite(c.position.x) and absf(c.position.x) < 10.5 and absf(c.position.z) < 12.5 and c.position.y > -0.6 and c.position.y < 7.0, "%s fuera de sitio (%s) %s modo %d" % [c.kind, label, c.position, c.mode])
+		check(is_finite(c.position.x) and absf(c.position.x) < 11.5 and absf(c.position.z) < 15.5 and c.position.y > -0.6 and c.position.y < 7.0, "%s fuera de sitio (%s) %s modo %d" % [c.kind, label, c.position, c.mode])
 	for b: RigidBody3D in m.balls:
-		check(absf(b.position.x) < 7.4 and absf(b.position.z) < 9.0 and b.position.y > -0.5, "pelota fuera (%s) %s" % [label, b.position])
+		check(absf(b.position.x) < World.HX + 1.0 and absf(b.position.z) < World.HZ + 1.0 and b.position.y > -0.5, "pelota fuera (%s) %s" % [label, b.position])
 func _ready() -> void:
 	m = get_parent()
 	var part: String = m.opts.test
@@ -68,7 +68,7 @@ func p_dedos() -> void:
 	var fl: int = m.world.flowers.size(); await wait(13.0); check(m.world.flowers.size() > fl, "la lluvia hace crecer flores")
 	await wait(4.0); check(m.world.bow_k > 0.3, "arcoíris")
 	check(m.foods.size() < 3, "se comen la comida: quedan %d" % m.foods.size())
-	fl = m.world.flowers.size(); await tap(at(Vector3(0.0, 0, 7.2))); await tap(at(Vector3(-2.2, 0, 7.3))); await tap(at(Vector3(5.5, 0, 3.6))); check(m.world.flowers.size() > fl, "plantar flor")
+	fl = m.world.flowers.size(); await tap(at(Vector3(0.0, 0, 10.2))); await tap(at(Vector3(-0.9, 0, 9.6))); await tap(at(Vector3(1.9, 0, 10.4))); check(m.world.flowers.size() > fl, "plantar flor")
 	finger(0, Vector2(90, 1040), true); finger(1, Vector2(630, 1040), true); move(0, Vector2(70, 1010)); move(1, Vector2(660, 1070)); move(0, Vector2(20, 960)); check(m.zoom < 0.99, "pellizco"); finger(0, Vector2.ZERO, false); finger(1, Vector2.ZERO, false)
 	await press("home"); await wait(0.5); await press("home")
 	check(is_equal_approx(m.zoom, 1.0), "botón casa")
@@ -82,7 +82,7 @@ func p_arrastre() -> void:
 	await carry(small.puppy, W.POND); await wait(0.9); check(small.puppy.swim, "perrito nada"); await wait(9.0); check(not small.puppy.swim, "perrito sale del agua")
 	var cow: Critter = small.cow; cow.stop_all(); cow.act_for("sit", 30.0); await wait(0.3)
 	await carry(small.chick, cow.position + Vector3(0, 2.6, 0)); small.chick.position = cow.position + Vector3(0, 2.6, 0); small.chick.vel = Vector3.ZERO; await wait(0.8); check(small.chick.mode == Critter.Mode.RIDE, "pollito monta en la vaca: modo %d" % small.chick.mode)
-	await carry(small.hen, Vector3(4.35, 2.6, -4.5)); small.hen.position = Vector3(4.35, 2.6, -4.5); await wait(0.6); check(small.hen.mode == Critter.Mode.PATH or small.hen.position.z > -3.6, "gallina baja por el tobogán"); await wait(2.0); check(small.hen.mode != Critter.Mode.PATH, "gallina termina el tobogán")
+	await carry(small.hen, World.SLIDE + Vector3(0, 2.6, -0.4)); small.hen.position = World.SLIDE + Vector3(0, 2.6, -0.4); await wait(0.6); check(small.hen.mode == Critter.Mode.PATH or small.hen.position.z > World.SLIDE.z + 1.0, "gallina baja por el tobogán"); await wait(2.0); check(small.hen.mode != Critter.Mode.PATH, "gallina termina el tobogán")
 	await carry(small.duck, W.cart.position); small.duck.position = W.cart.position + Vector3(0, 1.4, 0); await wait(1.0); check(small.duck.mode == Critter.Mode.RIDE and W.track_v > 0.5, "pato pasea en el carrito"); await wait(17.5); check(small.duck.mode != Critter.Mode.RIDE, "pato se baja"); await wait(2.0)
 	sane("arrastre")
 func p_juguetes() -> void:
@@ -93,7 +93,10 @@ func p_juguetes() -> void:
 	for i in 80:
 		await wait(0.1); u = u or m.slide_user != null
 	check(u, "el tobogán se usa al tocarlo")
-	m._toy("house"); await wait(9.0)
+	m.visit_home("cow"); var ent := false
+	for i in 110:
+		await wait(0.1); ent = ent or m.in_house(m.critters[5].position) == "cow"
+	check(ent, "la vaca entra en su casa al tocarla")
 	m.stars = 13; m._star(); check(not m.gift.is_empty(), "llega un regalo"); await wait(5.5); m._open_gift(); await wait(2.6); check(m.critters.any(func(c): return c.hat != ""), "alguien estrena sombrero"); check(m.gift.is_empty(), "el regalo se va")
 	sane("juguetes")
 func p_noche() -> void:
@@ -101,18 +104,17 @@ func p_noche() -> void:
 	var s: Array = m.critters.filter(func(c): return c.asleep)
 	check(s.size() >= 13, "duermen %d de 14: %s" % [s.size(), m.critters.filter(func(c): return not c.asleep).map(func(c): return [c.kind, c.position, c.mode, c.act, c.task, c.swim])])
 	for c in m.critters:
-		if c.kind.begins_with("pig"): check(m.in_house(c.position), "%s en la casita %s" % [c.kind, c.position])
-		if c.def.gait == "bird": check(c.position.distance_to(World.NEST) < 1.6, "%s en el nido %s" % [c.kind, c.position])
+		check(m.in_house(c.position) == c.home, "%s duerme en su casa: %s %s" % [c.kind, c.home, c.position])
 	m.critters[0].poke(); await wait(3.0); check(m.critters[0].asleep, "despertar un poquito y volver a dormir")
 	m._on_button("day"); await wait(9.0)
-	check(m.critters.filter(func(c): return c.asleep).is_empty(), "todos despiertos"); check(not m.in_house(m.critters[0].position) or m.critters[0].mode == Critter.Mode.PATH, "la cerdita sale de casa")
+	check(m.critters.filter(func(c): return c.asleep).is_empty(), "todos despiertos"); check(m.critters.filter(func(c): return m.in_house(c.position) != "").size() < 6, "salen de casa por la mañana")
 	sane("noche")
 func p_libre() -> void:
 	var seen := {}; var corner := 0.0; var worst := 0.0; var still := {}
 	for i in 900:
 		await wait(0.1)
 		for b: RigidBody3D in m.balls:
-			if absf(b.position.x) > 5.2 and absf(b.position.z) > 6.8: corner += 0.1; worst = maxf(worst, corner)
+			if absf(b.position.x) > World.HX - 1.2 and absf(b.position.z) > World.HZ - 1.2: corner += 0.1; worst = maxf(worst, corner)
 			else: corner = maxf(0.0, corner - 0.05)
 		for c: Critter in m.critters:
 			if c.act != "": seen[c.act] = true

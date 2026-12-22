@@ -40,7 +40,8 @@ def rot(rx=0, ry=0, rz=0):
 class Model:
     def __init__(self, name, spacing=0.035):
         self.name, self.h = name, spacing
-        self.prims, self.paints, self.hard = [], [], []
+        self.prims, self.paints, self.hard, self.cuts = [], [], [], []
+        self.rigid = False
         self.bones = [("root", None, (0, 0, 0))]
 
     # ------------------------------------------------------------- huesos
@@ -99,9 +100,23 @@ class Model:
             return np.hypot(np.hypot(q[:, 0], q[:, 2]) - pr["ra"], q[:, 1]) - pr["rb"]
         raise ValueError(kd)
 
+    def cut(self, kind, color, **kw):
+        """Vacía un volumen de las piezas del hueso root (interiores, puertas en arco)."""
+        self.add(kind, color, "root", 0, **kw)
+        self.cuts.append(self.prims.pop())
+
     def sdf(self, P):
+        if not self.cuts:
+            return self._union(self.prims, P)
+        d = self._union([p for p in self.prims if p["bone"] == "root"], P)
+        for c in self.cuts:
+            d = np.maximum(d, -self._sd(c, P))
+        rest = [p for p in self.prims if p["bone"] != "root"]
+        return np.minimum(d, self._union(rest, P)) if rest else d
+
+    def _union(self, prims, P):
         d = None
-        for pr in self.prims:
+        for pr in prims:
             e = self._sd(pr, P)
             if d is None:
                 d = e
@@ -183,6 +198,24 @@ class Model:
 
     # ------------------------------------------------------------- malla
     def build(self):
+        """Los modelos rígidos (casas, granero, regalo) se mallan pieza a pieza: tejados y puertas giran sin estirarse."""
+        if not self.rigid:
+            return self._build()
+        parts, off = [], 0
+        for i, b in enumerate(self.bones):
+            mine = [p for p in self.prims if p["bone"] == b[0]]
+            hard = [h for h in self.hard if h[4] == b[0]]
+            if not mine:
+                continue
+            sub = Model(self.name, self.h)
+            sub.bones, sub.prims, sub.hard, sub.paints = self.bones, mine, hard, self.paints
+            sub.cuts = self.cuts if b[0] == "root" else []
+            V, N, C, W, F = sub._build()
+            parts.append((V, N, C, W, F + off))
+            off += len(V)
+        return tuple(np.vstack(x) for x in zip(*parts))
+
+    def _build(self):
         lo, hi = np.full(3, 1e9), np.full(3, -1e9)
         for pr in self.prims:
             if pr["kind"] == "cap":
@@ -218,6 +251,10 @@ class Model:
         D = np.maximum(D, -0.02) - np.minimum(D.min(1, keepdims=True), 0)
         wc = np.exp(-D / 0.014) + 1e-12
         C = (wc / wc.sum(1, keepdims=True)) @ np.stack([p["color"] for p in self.prims])
+        roofd = np.min(np.stack([self._sd(p, V) for p in self.prims if p["bone"] != "root"] or [np.full(len(V), 9.0)]), 0)
+        for c in self.cuts:   # el interior lleva el color del vaciado
+            m = (np.clip(1.4 - np.abs(self._sd(c, V)) / 0.03, 0, 1) * (roofd > 0.02))[:, None]
+            C = C * (1 - m) + c["color"] * m
         for c, r, col, soft, _ in self.paints:
             m = np.clip((1 - np.linalg.norm((V - c) / r, axis=1)) / (soft / r.mean()) + 0.5, 0, 1)
             m = (m * m * (3 - 2 * m))[:, None]
@@ -708,6 +745,7 @@ def fence():
 def house():
     """Casita: paredes, suelo de paja, y tejado con su propio hueso para abrirlo."""
     m = Model("house", 0.10)
+    m.rigid = True
     wall, trim, roof = hexc("#ffd9a8"), hexc("#ffffff"), hexc("#ff7d7d", .25)
     m.bone("roof", "root", (0, 1.75, -1.35))
     m.box((0, 0.85, -1.3), (1.75, 0.85, 0.09), wall)
@@ -731,10 +769,138 @@ def house():
     return m
 
 
+def _hut(name, w, d, h, door, wall, trim, roof, inside="#c98f63", arch=True, spacing=0.115):
+    """Casita: bloque redondeado vaciado por dentro, puerta en arco y tejado con hueso (se abre)."""
+    m = Model(name, spacing)
+    m.rigid = True
+    ww, tt, rr = hexc(wall), hexc(trim), hexc(roof, .22)
+    m.bone("roof", "root", (0, h, -d))
+    m.bone("floor", "root", (0, 0, 0))
+    m.box((0, 0, 0), (w - .10, .10, d - .05), hexc("#ffdf8c"), "floor", 0, .04)
+    dh = h * 0.86
+    m.box((0, h / 2, 0), (w, h / 2, d), ww, rnd=.14)
+    def frame(hw, col, z0, dz, grow):
+        m.box((0, (dh - hw) / 2, z0), (hw + grow, (dh - hw) / 2 + .02, dz), col, rnd=.05)
+        m.cyl((0, dh - hw, z0), hw + grow, dz, col, rnd=.05, R=rot(90))
+    frame(door, tt, d - .02, .13, .15)
+    ins = hexc(inside)
+    m.cut("box", ins, c=np.array([0, h / 2, 0]), r=np.array([w - .19, h / 2 + .30, d - .19]), rnd=.08)
+    m.cut("box", ins, c=np.array([0, (dh - door) / 2 - .2, d]), r=np.array([door, (dh - door) / 2 + .2, .5]), rnd=.03)
+    m.cut("cyl", ins, c=np.array([0, dh - door, d]), ra=door, rb=.5, rnd=.03, R=rot(90))
+    # tejado a dos aguas
+    a = 33
+    L = (w + .30) / math.cos(math.radians(a))
+    ry = h + (w + .30) * math.tan(math.radians(a))
+    for s in (-1, 1):
+        c = np.array([s * (w + .30) / 2, (h + ry) / 2 - .02, 0])
+        m.box(c, (L / 2 + .06, .12, d + .26), rr, "roof", .05, .10, rot(0, 0, -s * a))
+    m.cap((0, ry + .02, -d - .24), (0, ry + .02, d + .24), .13, tt, "roof", .03)
+    gy = h + (ry - h) * .34
+    m.box((0, h + (ry - h) * .30, d - .10), (w * .66, (ry - h) * .30 + .14, .10), ww, "roof", .04, .07)
+    m.box((0, h + (ry - h) * .62, d - .10), (w * .28, (ry - h) * .22, .09), ww, "roof", .04, .07)
+    return m, gy, d + .02, ry
+
+
+@model
+def home_cow():
+    m, gy, z, ry = _hut("home_cow", 1.70, 1.72, 2.30, 1.02, "#bfe8cf", "#ffffff", "#fff7ec")
+    for i, (x, zz, r) in enumerate([(-1.2, .9, .42), (-.7, -.5, .5), (-1.5, -1.3, .38), (.8, .5, .52), (1.5, -.6, .40), (.6, -1.4, .36), (1.35, 1.45, .34)]):
+        y = 2.30 + (2.0 - abs(x)) * math.tan(math.radians(33))
+        m.paint((x, y, zz), (r, .5, r), hexc("#8a5f4e", .22), .05)
+    m.ell((0, gy, z), (.34, .23, .09), hexc("#ffb9bd", .4), "roof", .02)
+    for s in (-1, 1):
+        m.ball((s * .13, gy + .01, z + .09), (.05, .075, .03), hexc("#a14b58", .3), "roof", 12)
+    return m
+
+
+@model
+def home_pony():
+    m, gy, z, ry = _hut("home_pony", 1.58, 1.65, 2.42, 0.96, "#d9c7fa", "#fff6ea", "#8d74e0")
+    for i in range(5):
+        t = math.radians(90 + i * 72)
+        m.cap((0, gy + .04, z), (math.cos(t) * .30, gy + .04 + math.sin(t) * .30, z), .14, hexc("#ffd23f", .6), "roof", .08, .04)
+    for s in (-1, 1):
+        for zz in (-1.1, 0, 1.1):
+            x = s * 1.0
+            m.paint((x, 2.42 + (1.88 - 1.0) * math.tan(math.radians(33)) + .1, zz), .17, hexc("#ffe27a", .4), .03)
+    return m
+
+
+@model
+def home_sheep():
+    m, gy, z, ry = _hut("home_sheep", 1.38, 1.32, 1.85, 0.84, "#ffd9c2", "#ffffff", "#fffaf0")
+    for i in range(6):
+        for j in range(5):
+            x = -1.5 + i * .6
+            y = 1.85 + (1.68 - abs(x)) * math.tan(math.radians(33)) + .02
+            m.ell((x, y, -1.35 + j * .67), (.35, .27, .38), hexc("#fffaf0", 0), "roof", .05)
+    m.ell((0, gy, z), (.20, .20, .10), hexc("#ff9fb5", .5), "roof", .02)
+    m.ell((0, gy - .02, z + .05), (.10, .10, .09), hexc("#ffffff", .5), "roof", 0)
+    return m
+
+
+@model
+def home_hen():
+    m, gy, z, ry = _hut("home_hen", 1.28, 1.18, 1.42, 0.60, "#ff9b85", "#fff6ea", "#ffd35c", spacing=.090)
+    m.ell((0, gy + .02, z), (.17, .23, .11), hexc("#fffaf0", .5), "roof", .02)
+    for s in (-1, 1):
+        for j in range(5):
+            m.cap((s * .1, ry - .02, -1.25 + j * .62), (s * 1.55, 1.43, -1.25 + j * .62), .07, hexc("#eeb63c", .2), "roof", .05)
+    m.box((0, .05, 1.42), (.46, .05, .30), hexc("#e2a765"), rnd=.04)
+    return m
+
+
+@model
+def home_duck():
+    m, gy, z, ry = _hut("home_duck", 1.0, 1.0, 1.32, 0.56, "#8fd3f7", "#ffffff", "#3f8fe0", spacing=.082)
+    for x, w_ in ((0, .10), (-.15, .07), (.15, .07)):
+        m.ell((x, gy - .03 * (x != 0), z), (w_, .17 if x == 0 else .12, .08), hexc("#ff9f33", .4), "roof", .05)
+    for x, y in ((-.72, .28), (.74, .34)):
+        for i in range(3):
+            m.ell((x + (i - 1) * .13, y, 1.02), (.09, .07, .05), hexc("#ffffff", .3), k=.03)
+    return m
+
+
+@model
+def home_puppy():
+    m, gy, z, ry = _hut("home_puppy", 1.02, 1.05, 1.50, 0.62, "#ffcf8a", "#fff6ea", "#f2675f", spacing=.082)
+    m.cap((-.17, gy, z), (.17, gy, z), .065, hexc("#ffffff", .4), "roof", .02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.ell((sx * .20, gy + sy * .065, z), (.085, .085, .075), hexc("#ffffff", .4), "roof", .02)
+    return m
+
+
+@model
+def home_bunny():
+    """Madriguera: montículo de hierba con puerta redonda; la tapa se levanta."""
+    m = Model("home_bunny", 0.09)
+    m.rigid = True
+    g, ins = hexc("#7fd257"), hexc("#a5714b")
+    m.bone("roof", "root", (0, .95, -1.05))
+    m.ell((0, .10, 0), (1.32, 1.05, 1.22), g)
+    m.box((0, -.60, 0), (1.6, .62, 1.6), g, rnd=.05)
+    m.tor((0, .58, 1.06), .62, .13, hexc("#fff3e0"), k=.03, R=rot(80))
+    m.cut("ell", ins, c=np.array([0, .12, 0]), r=np.array([1.12, 1.6, 1.02]))
+    m.cut("cyl", ins, c=np.array([0, .58, 1.0]), ra=.56, rb=.6, rnd=.05, R=rot(90))
+    m.cut("box", g, c=np.array([0, 1.95, 0]), r=np.array([2, 1.0, 2]), rnd=.02)
+    m.cut("box", ins, c=np.array([0, -.62, 0]), r=np.array([2, .60, 2]), rnd=.02)
+    m.bone("floor", "root", (0, 0, 0))
+    m.cyl((0, .0, 0), 1.12, .10, hexc("#ffe39a"), "floor", 0, .04)
+    m.ell((0, .90, -.02), (1.24, .46, 1.14), hexc("#8edb64"), "roof", 0)
+    for x, zz, r in ((-.55, .3, .26), (.5, -.35, .30), (.15, .5, .22), (-.3, -.5, .25)):
+        m.ell((x, 1.24, zz), (r, r * .7, r), hexc("#74c850"), "roof", .10)
+    for s in (-1, 1):       # orejitas de conejo sobre la puerta
+        m.cap((s * .16, 1.25, .72), (s * .26, 1.78, .62), .13, hexc("#cfc1e6"), "roof", .04, .10)
+        m.ell((s * .215, 1.52, .79), (.055, .22, .05), hexc("#ffc2cf"), "roof", .01)
+    return m
+
+
 @model
 def barn():
     """Granero sorpresa: dos puertas con hueso (doorL, doorR) para el cucú."""
     m = Model("barn", 0.12)
+    m.rigid = True
     red, wh = hexc("#f2675f"), hexc("#fff6ea")
     m.bone("doorL", "root", (-1.0, 1.0, 1.95))
     m.bone("doorR", "root", (1.0, 1.0, 1.95))
@@ -859,7 +1025,8 @@ def cart():
 
 @model
 def gift():
-    m = Model("gift", 0.035)
+    m = Model("gift", 0.045)
+    m.rigid = True
     m.bone("lid", "root", (0, .72, -.40))
     m.box((0, .36, 0), (.42, .36, .42), hexc("#8fd0ff", .35), rnd=.08)
     m.box((0, .36, 0), (.10, .365, .435), hexc("#ff6f91", .5), rnd=.03)

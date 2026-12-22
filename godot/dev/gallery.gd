@@ -2,7 +2,7 @@ extends Node3D
 ## Solo desarrollo: hoja de contactos de los modelos.  godot res://dev/gallery.tscn -- --shot=x.png --set=animals
 func _ready() -> void:
 	var sets := {"animals": ["pig", "piglet", "piglet_spot", "sheep", "cow", "pony", "hen", "chick", "duck", "bunny", "puppy"],
-		"props": ["tree", "bush", "flower", "tuft", "rock", "cloud", "fence", "house", "barn", "slide", "trampoline", "tractor", "cart", "gift", "haybale", "basket_nest"],
+		"props": ["tree", "bush", "flower", "tuft", "rock", "cloud", "fence", "house", "barn", "slide", "trampoline", "tractor", "cart", "gift", "haybale"], "homes": ["house", "home_cow", "home_pony", "home_sheep", "home_hen", "home_duck", "home_puppy", "home_bunny"],
 		"small": ["apple", "carrot", "corn", "balloon", "lily", "star", "heart", "note", "hat_party", "hat_crown", "hat_flower", "hat_bow", "hat_top"]}
 	var which := "animals"
 	var yaw := 0.45

@@ -51,6 +51,7 @@ var hold_vel := Vector3.ZERO
 var taps := 0
 var tap_t := -9.0
 var bed := Vector3.ZERO
+var home := "pig"             # especie dueña de su casa
 var t := 0.0
 var idle_t := 1.0
 var beat_off := 0.0
@@ -83,9 +84,10 @@ static var _shader: Shader
 func _init(k := "pig") -> void:
 	kind = k
 	def = KINDS[k].duplicate()
-	def.scale *= 1.12
-	def.r *= 1.08
-	def.h *= 1.12
+	def.scale *= 1.20
+	def.r *= 1.12
+	def.h *= 1.20
+	home = {"piglet": "pig", "piglet_spot": "pig", "chick": "hen"}.get(k, k)
 
 
 func _ready() -> void:
@@ -133,6 +135,13 @@ func act_for(name: String, sec: float) -> Critter:
 func face(at) -> Critter:
 	tasks.append({k = "face", at = at, age = 0.0})
 	return self
+
+
+## Va a su casa, entra por la puerta y se coloca en su sitio.
+func enter_home(spd := 1.0) -> Critter:
+	var hm: Dictionary = World.HOMES[home]
+	go(hm.at + Vector3(0, 0, hm.hz + def.r + 0.6), spd, 0.35)
+	return follow([[hm.at + Vector3(0, 0, hm.hz * 0.5), 0.8], [bed, 0.55]])
 
 
 func call_fn(f: Callable) -> Critter:
@@ -468,9 +477,10 @@ func _free(dt: float) -> void:
 			_idle(dt)
 			return
 		task = tasks.pop_front()
-		if task.k in ["go", "chase"] and main.in_house(position):
+		if task.k in ["go", "chase"] and main.in_house(position) != "":
 			tasks.push_front(task)
-			task = {k = "path", pts = [[World.HOUSE + Vector3(0, 0, 0.4), 0.5], [World.HOUSE + Vector3(0, 0, 2.3), 0.9]]}
+			var hm: Dictionary = World.HOMES[main.in_house(position)]
+			task = {k = "path", pts = [[hm.at + Vector3(0, 0, hm.hz * 0.4), 0.45], [hm.at + Vector3(0, 0, hm.hz + def.r + 0.45), 0.8]]}
 	match task.k:
 		"act":
 			act = task.name
@@ -570,7 +580,7 @@ func _idle(dt: float) -> void:
 
 func _swim(dt: float) -> void:
 	var c: Vector3 = main.world.POND
-	idle_t -= dt
+	idle_t = minf(idle_t - dt, 1.5) if main.night else idle_t - dt
 	position.y = lerpf(position.y, -0.24 * def.scale, dt * 6.0)
 	g.y = sin(t * 2.6) * 0.05
 	g.roll = sin(t * 1.9) * 0.08
@@ -580,9 +590,7 @@ func _swim(dt: float) -> void:
 	var a := t * (0.55 if kind == "duck" else 0.35) + beat_off * 6.0
 	var to := c + Vector3(cos(a), 0, sin(a)) * rad
 	if idle_t <= 0.0:
-		to = c + (position - c).normalized() * (main.world.POND_R + 1.4)
-		if (position - c).length() < 0.2:
-			to = c + Vector3(2, 0, 2)
+		to = c + Vector3(1.0, 0, 0.3).normalized() * (main.world.POND_R + 1.4)   # sale hacia el centro del corral
 	var d := Vector3(to.x - position.x, 0, to.z - position.z)
 	if d.length() > 0.05:
 		heading = rotate_toward(heading, atan2(d.x, d.z), dt * 3.0)
