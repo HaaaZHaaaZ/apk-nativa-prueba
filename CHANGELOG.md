@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.1 (Godot 3D, rama godot-3d) - 2026-12-29
+
+- **Camara mas alejada en eventos y regalos**: la distancia se adapta a la forma de la pantalla, para que en moviles alargados no se corte nada.
+- Al recibir un regalo, los demas animales se apartan para no tapar al premiado.
+
 ## 2.6.0 (Godot 3D, rama godot-3d) - 2026-12-29
 
 - **Graficos avanzados con Vulkan** (renderizador «Mobile» de Godot): luz mas suave, resplandor en bombillas y fuegos, cielos sin franjas y fondo desenfocado en los planos de camara. Necesita instalar el APK 2.6.0 una vez; si el movil no tiene Vulkan, la app usa OpenGL sola.

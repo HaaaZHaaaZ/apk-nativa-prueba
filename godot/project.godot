@@ -4,8 +4,8 @@ config_version=5
 [application]
 
 config/name="Cerdito Juguetón APK Infantil"
-config/version="2.6.0"
-config/build=18
+config/version="2.6.1"
+config/build=19
 config/min_shell=15
 run/main_scene="res://boot.tscn"
 config/features=PackedStringArray("4.7", "Mobile")

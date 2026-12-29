@@ -25,7 +25,9 @@ var shot := {at = Vector3.ZERO, d = 20.0, yaw = 0.0, pitch = 0.5}
 
 func _process(dt: float) -> void:
 	t += dt
-	if on != "" and clear_at != Vector3.INF:
+	if on == "" and not main.cine_on:
+		clear_at = Vector3.INF
+	if clear_at != Vector3.INF:
 		clear_t -= dt
 		if clear_t <= 0.0:
 			clear_t = 0.4
@@ -128,7 +130,7 @@ func place() -> Vector3:
 
 func _in_front(c: Critter, at: Vector3) -> bool:
 	var d := c.position - at
-	return d.z > 0.2 and d.z < 8.5 and absf(d.x) < 3.8
+	return d.z > 0.2 and d.z < 13.0 and absf(d.x) < 3.8
 
 
 func _step_aside(c: Critter, at: Vector3) -> void:
@@ -377,7 +379,7 @@ func _e_pinguinos() -> void:
 	await during(0.4, func(u: float) -> void:
 		for c in l:
 			c.heading = PI / 2 * (1.0 - u))
-	look(l[2].position + Vector3(0, 1.0, 0), 14.0, 0.0, 0.26)
+	look(l[2].position + Vector3(0, 1.0, 0), 15.5, 0.0, 0.26)
 	for r in 3:                                         # la ola
 		await during(1.15, func(u: float) -> void:
 			for i in 5:
@@ -500,7 +502,7 @@ func _e_papanoel() -> void:
 			dr[i].position = q + side + Vector3(0, 0.25 + absf(sin(t * 7.0 + i)) * 0.18, 0)
 			dr[i].heading = atan2(f.x, f.z)
 			dr[i].force = {pitch = -f.y * 0.8}
-		look(a.lerp(p + Vector3(0, 3.4, 0), 0.12) + f * 3.4, 19.5, 0.0, 0.08)
+		look(a.lerp(p + Vector3(0, 3.4, 0), 0.12) + f * 4.2, 21.5, 0.0, 0.08)
 		main.fx.glow(a - f * 1.6 + Vector3(randf_range(-0.4, 0.4), 0.2, randf_range(-0.4, 0.4)), [Color("ffe9a0"), Color("fff6d8"), Color("ff9ac0")].pick_random(), 0.35, 1.4, Vector3(0, -0.4, 0))
 		if t - bell[0] > 1.5:
 			bell[0] = t

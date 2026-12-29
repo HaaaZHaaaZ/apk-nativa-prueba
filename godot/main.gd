@@ -20,6 +20,7 @@ var cine_fn := Callable()
 var cine_on := false
 var cine_k := 0.0
 var cine_left := 1.0e9
+var cine_far := 1.35           # cuánto se aleja: los planos están pensados para 9:16; más estrecha, más lejos
 var cs := {at = Vector3.ZERO, d = 20.0, yaw = 0.0, pitch = 0.5}
 
 var world: World
@@ -1044,6 +1045,7 @@ func _open_gift() -> void:
 		var u := clampf((t - t0 - 0.25) / 1.1, 0.0, 1.0)
 		var c: Vector3 = who.global_position + Vector3(0, who.def.h * 0.55, 0)
 		return {at = (p + Vector3(0, 1.0, 0)).lerp(c, smoothstep(0.0, 1.0, u)), d = lerpf(14.0, 6.4 + who.def.h * 1.5, u), yaw = who.heading * 0.0 + sin((t - t0) * 0.55) * 0.55, pitch = 0.27}, 6.6)
+	events.clear_at = Vector3(who.position.x, 0, who.position.z)      # que nadie tape al premiado
 	var hats := HATS.filter(func(h: String) -> bool: return h != who.hat)
 	var h: String = hats.pick_random()
 	# el sombrero vuela del regalo a la cabeza
@@ -1149,6 +1151,7 @@ func _fit_camera() -> void:
 	var asp := vs.x / vs.y
 	var tv := tan(deg_to_rad(camera.fov) / 2.0)
 	near_d = clampf(6.6 / (tv * asp), 17.0, 29.0) if asp < 1.0 else 19.0
+	cine_far = 1.35 * clampf(0.5625 / asp, 1.0, 1.5) if asp < 1.0 else 1.1
 	fit_d = maxf((World.HX + 1.0) / (tv * asp), (World.HZ * sin(_pitch()) + 2.5) / (tv * 0.74)) + 3.0
 
 
@@ -1206,7 +1209,7 @@ func _camera(dt: float) -> void:
 		else:
 			var k := minf(1.0, dt * 3.2)
 			cs.at = cs.at.lerp(q.at, k)
-			cs.d = lerpf(cs.d, q.d * clampf(near_d / 27.0, 0.85, 1.15), k)
+			cs.d = lerpf(cs.d, q.d * cine_far, k)
 			cs.yaw = lerpf(cs.yaw, q.yaw, k)
 			cs.pitch = lerpf(cs.pitch, q.pitch, k)
 	cine_k = move_toward(cine_k, 1.0 if cine_on else 0.0, dt * 0.95)

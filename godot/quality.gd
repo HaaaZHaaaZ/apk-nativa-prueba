@@ -114,7 +114,7 @@ func _focus(dt: float) -> void:
 	var a := main.camera.attributes as CameraAttributesPractical
 	if a == null:
 		return
-	_dof = move_toward(_dof, 1.0 if main.cine_on and main.cs.d < 22.0 else 0.0, dt * 0.8)
+	_dof = move_toward(_dof, 1.0 if main.cine_on and main.cs.d < 22.0 * main.cine_far else 0.0, dt * 0.8)
 	a.dof_blur_far_enabled = _dof > 0.01
 	a.dof_blur_amount = 0.05 * _dof
 	a.dof_blur_far_distance = main.cs.d * 1.45
