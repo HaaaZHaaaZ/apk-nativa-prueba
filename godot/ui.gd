@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Interfaz sin texto que leer: botones enormes de gelatina con iconos 3D, anillo de estrellas
 ## hasta el próximo regalo, tarjeta con el nombre del animal (para decirlo juntos) y portada.
 ##
-## Señal: pressed(nombre)  food | bubbles | ball | music | rain | day | home | mute
+## Señal: pressed(nombre)  food | bubbles | ball | music | rain | day | home | mute | update
 ## Funciones: set_food, set_progress, set_night, set_muted, set_home, name_card, ripple, open
 
 signal pressed(name: String)
@@ -11,7 +11,7 @@ signal pressed(name: String)
 const FONT := preload("res://fonts/Fredoka.ttf")
 const COLORS := {
 	"food": Color("ff7f7a"), "bubbles": Color("58c4f5"), "ball": Color("ffb83d"), "music": Color("b18cf5"), "rain": Color("62cf8d"),
-	"day": Color("5a63c9"), "home": Color("ff9ac0"), "star": Color("fff2c4"), "mute": Color("a9b4c8"),
+	"day": Color("5a63c9"), "home": Color("ff9ac0"), "star": Color("fff2c4"), "mute": Color("a9b4c8"), "update": Color("5cc96a"),
 }
 
 var root: Control
@@ -27,7 +27,10 @@ var title: Control
 var iris: ColorRect
 var iris_mat: ShaderMaterial
 var rings: Array = []
-var hold_mute := -1.0
+var hold := -1.0              # botones de mayores: hay que mantenerlos pulsados
+var hold_name := ""
+var update_on := false
+var update_url := ""
 var t := 0.0
 var size := Vector2(720, 1280)
 var safe_top := 0.0
@@ -46,6 +49,7 @@ func _ready() -> void:
 	_button("day", 96.0)
 	_button("home", 84.0)
 	_button("mute", 60.0)
+	_button("update", 60.0)
 	star = _button("star", 104.0)
 	star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	star.material.set_shader_parameter("progress", 0.0)
@@ -110,8 +114,9 @@ func _touch(e: InputEvent, n: String) -> void:
 	b.down = e.pressed
 	if e.pressed:
 		b.v = 9.0
-	if n == "mute":            # solo para mayores: mantener pulsado
-		hold_mute = 0.0 if e.pressed else -1.0
+	if n in ["mute", "update"]:            # solo para mayores: mantener pulsado
+		hold = 0.0 if e.pressed else -1.0
+		hold_name = n
 	elif e.pressed:
 		pressed.emit(n)
 	root.accept_event()
@@ -134,6 +139,7 @@ func _layout() -> void:
 	_put("day", Vector2(size.x - 62.0 * k_ui, y + 50.0 * k_ui))
 	_put("home", Vector2(size.x - 62.0 * k_ui, y + 152.0 * k_ui))
 	_put("mute", Vector2(size.x - 150.0 * k_ui, y + 40.0 * k_ui))
+	_put("update", Vector2(size.x - 222.0 * k_ui, y + 40.0 * k_ui))
 	card.size = Vector2(size.x, 100)
 	card.position = Vector2(0, y + (112.0 if not wide else 20.0))
 	card.pivot_offset = card.size / 2.0
@@ -241,6 +247,12 @@ func set_muted(m: bool) -> void:
 	btn.mute.n.material.set_shader_parameter("col", Color("e0687a") if m else COLORS.mute)
 
 
+## Hay versión nueva: "" = descargada, se estrena al reabrir; con url = hay que instalar un APK.
+func set_update(url: String) -> void:
+	update_on = true
+	update_url = url
+
+
 func set_home(on: bool) -> void:
 	home_on = on
 
@@ -269,7 +281,7 @@ func _process(dt: float) -> void:
 	var playing: bool = title == null
 	for n in btn:
 		var b: Dictionary = btn[n]
-		var want := 1.0 if playing and (n != "home" or home_on) else 0.0
+		var want := 1.0 if playing and (n != "home" or home_on) and (n != "update" or update_on) else 0.0
 		b.vis = move_toward(b.vis, want, dt * 3.0)
 		# muelle: rebota como gelatina
 		var goal := 0.55 if b.down else 0.0
@@ -284,11 +296,11 @@ func _process(dt: float) -> void:
 		b.ic.scale = Vector2.ONE * (1.0 + 0.03 * sin(t * 2.3 + b.wob) + b.k * 0.12)
 	prog = lerpf(prog, prog_want, minf(1.0, dt * 7.0))
 	btn.star.n.material.set_shader_parameter("progress", prog)
-	if hold_mute >= 0.0:
-		hold_mute += dt
-		if hold_mute > 0.9:
-			hold_mute = -1.0
-			pressed.emit("mute")
+	if hold >= 0.0:
+		hold += dt
+		if hold > 0.9:
+			hold = -1.0
+			pressed.emit(hold_name)
 	card_t -= dt
 	card.modulate.a = move_toward(card.modulate.a, 1.0 if card_t > 0.0 else 0.0, dt * 6.0)
 	if title:

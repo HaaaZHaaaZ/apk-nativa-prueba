@@ -1,6 +1,6 @@
 # Cerdito Juguetón 2 (Godot 4.7.2)
 
-Granja de juguete en 3D para niños de 2 años. Renderizador GL Compatibility (OpenGL ES 3), sin conexión, sin anuncios y sin recoger datos.
+Granja de juguete en 3D para niños de 2 años. Renderizador GL Compatibility (OpenGL ES 3), sin anuncios y sin recoger datos. Funciona sin conexión; internet solo se usa para buscar actualizaciones.
 
 ## Estructura
 
@@ -11,6 +11,13 @@ Granja de juguete en 3D para niños de 2 años. Renderizador GL Compatibility (O
 - `fx.gd`, `sfx.gd`, `toy.gd`: efectos, sonido y carga de modelos. `shaders/`: juguete, hierba, suelo, agua, burbujas, arcoíris, botones.
 - `models/*.glb` salen de `python3 tools/sculpt.py` (numpy + scikit-image); los sonidos, de `tools/generate_audio.py`.
 - `dev/` (no va en el APK): `selftest.gd`, galería de modelos e iconos.
+
+## Actualización automática
+
+- `boot.gd` (arranque, vive en el APK) monta `user://update/juego-N.zip` si es más nueva que el APK. Tras 3 arranques fallidos la descarta.
+- `updater.gd` lee `releases/latest/download/update.json`, comprueba la firma RSA y el SHA-256, y descarga `juego.zip`.
+- Para publicar: subir `config/version` y `config/build` en `project.godot` y lo mismo en `export_presets.cfg`. El CI genera el APK, `juego.zip` y `update.json`; **los tres van en la Release** `godot-v<versión>`, que debe quedar como «latest».
+- **`config/min_shell`**: igualarlo a `config/build` solo si cambian el motor, los permisos, el icono, `boot.gd` o ajustes de `project.godot`. En ese caso la app avisa de que hace falta instalar el APK.
 
 ## Pruebas
 

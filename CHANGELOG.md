@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0 (Godot 3D, rama godot-3d) - 2026-12-29
+
+- **Actualizacion automatica**: la app mira sola si hay version nueva, descarga el contenido (unos 9 MB) y lo estrena la proxima vez que se abre, sin instalar nada. Las actualizaciones van firmadas; si una sale defectuosa, la app la descarta y vuelve a la version del APK.
+- Boton verde (mantener pulsado, para mayores) cuando hay una version nueva lista.
+- La app pide permiso de internet solo para esto. No envia ningun dato.
+
 ## 2.2.0 (Godot 3D, rama godot-3d) - 2026-12-22
 
 - **Camara libre**: deslizar un dedo recorre toda la granja (el suelo sigue al dedo, con inercia); dos dedos acercan, alejan y giran. Se queda donde se deja. El boton de la casita alterna entre ver toda la granja y volver al centro.

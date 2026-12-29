@@ -101,6 +101,10 @@ func _ready() -> void:
 		ui.set_night(true)
 	if opts.has("do"):
 		_demo(opts.do)
+	var up := Updater.new()
+	add_child(up)
+	up.ready_to_apply.connect(func() -> void: ui.set_update(""))
+	up.needs_apk.connect(func(u: String) -> void: ui.set_update(u))
 	if opts.has("test"):
 		add_child(load("res://dev/selftest.gd").new())
 
@@ -123,6 +127,7 @@ func _demo(what: String) -> void:
 			"hats":
 				for i in 5:
 					critters[[0, 5, 6, 12, 13][i]].wear(HATS[i])
+			"upd": ui.set_update("")
 			"tractor", "tree", "barn", "hay0", "slide": _toy(w)
 			_: _on_button(w)
 
@@ -837,6 +842,12 @@ func _on_button(n: String) -> void:
 			view = Vector3(0, 0, 3.0)
 			zoom = 1.0 if zoom > 0.9 * fit_d / near_d else fit_d / near_d
 			Sfx.ui("whoosh", 0.5)
+		"update":        # solo mayores (mantener pulsado): cerrar para estrenarla, o abrir la descarga
+			_save()
+			if ui.update_url != "":
+				OS.shell_open(ui.update_url)
+			else:
+				get_tree().quit()
 		"mute":
 			sfx.set_muted(not sfx.muted)
 			ui.set_muted(sfx.muted)

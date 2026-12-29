@@ -1210,6 +1210,18 @@ def icon_rain():
 
 
 @model
+def icon_update():
+    m = Model("icon_update", 0.03)
+    w = hexc("#ffffff", .5)
+    m.cap((0, .50, 0), (0, -.10, 0), .13, w, k=.03)
+    for s in (-1, 1):
+        m.cap((s * .30, .12, 0), (0, -.18, 0), .13, w, k=.05)
+        m.cap((s * .42, -.34, 0), (s * .42, -.50, 0), .10, w, k=.03)
+    m.cap((-.42, -.50, 0), (.42, -.50, 0), .10, w, k=.03)
+    return m
+
+
+@model
 def icon_speaker():
     m = Model("icon_speaker", 0.03)
     w = hexc("#ffffff", .4)

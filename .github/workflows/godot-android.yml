@@ -8,6 +8,7 @@ on:
     branches: [godot-3d]
     paths:
       - "godot/**"
+      - "tools/pack_update.sh"
       - ".github/workflows/godot-android.yml"
 
 permissions:
@@ -100,8 +101,33 @@ jobs:
           mkdir -p godot/build
           "$GODOT" --headless --path godot --import || true
           "$GODOT" --headless --path godot --export-$SIGN_MODE "Android" build/cerdito-jugueton-apk-infantil.apk 2>&1 | grep -v '^ADDING' | tail -40
-          rm -f "$RUNNER_TEMP/release.keystore"
           test -f godot/build/cerdito-jugueton-apk-infantil.apk
+
+      # Contenido para la actualizacion automatica de la app, firmado con la misma clave fija.
+      # Los dos archivos van en la Release junto al APK: juego.zip y update.json.
+      - name: Actualizacion automatica
+        if: env.SIGN_MODE == 'release'
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          V=$(sed -n 's/^config\/version="\(.*\)"/\1/p' godot/project.godot)
+          openssl pkcs12 -in "$RUNNER_TEMP/release.keystore" -passin env:KS_PASS -nocerts -nodes 2>/dev/null | openssl pkey > "$RUNNER_TEMP/update.pem"
+          tools/pack_update.sh "$GODOT" godot "$RUNNER_TEMP/actualizacion" "$RUNNER_TEMP/update.pem" \
+            "https://github.com/${{ github.repository }}/releases/download/godot-v$V"
+          rm -f "$RUNNER_TEMP/update.pem"
+
+      - name: Borrar claves
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore" "$RUNNER_TEMP/update.pem"
+
+      - name: Upload update
+        if: env.SIGN_MODE == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: actualizacion-${{ github.sha }}
+          path: ${{ runner.temp }}/actualizacion/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Verify APK
         run: |

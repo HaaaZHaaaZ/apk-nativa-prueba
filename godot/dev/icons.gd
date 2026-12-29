@@ -11,7 +11,7 @@ func _ready() -> void:
 	var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-42, -28, 0); s.light_energy = 1.5; vp.add_child(s)
 	cam = Camera3D.new(); cam.fov = 24; vp.add_child(cam)
 	for q in [["apple", "apple", Vector3(0.25, 0.5, 0)], ["carrot", "carrot", Vector3(0.9, 2.2, 0.35)], ["corn", "corn", Vector3(0.9, 0.7, 0.3)], ["note", "music", Vector3(0, 0.35, 0)],
-			["icon_rain", "rain", Vector3(0.1, 0.2, 0)], ["icon_moon", "moon", Vector3(0, 0.25, 0)], ["icon_sun", "sun", Vector3.ZERO], ["house", "home", Vector3(0.35, 0.55, 0)], ["star", "star", Vector3(0, 0.3, 0)], ["icon_speaker", "speaker", Vector3.ZERO]]:
+			["icon_rain", "rain", Vector3(0.1, 0.2, 0)], ["icon_moon", "moon", Vector3(0, 0.25, 0)], ["icon_sun", "sun", Vector3.ZERO], ["house", "home", Vector3(0.35, 0.55, 0)], ["star", "star", Vector3(0, 0.3, 0)], ["icon_speaker", "speaker", Vector3.ZERO], ["icon_update", "update", Vector3.ZERO]]:
 		await snap(Toy.make(q[0]), q[2], q[1])
 	var ball := MeshInstance3D.new(); ball.mesh = SphereMesh.new(); var m := ShaderMaterial.new(); m.shader = load("res://shaders/ball.gdshader"); ball.material_override = m
 	await snap(ball, Vector3(0.75, 0.5, 0.35), "ball")
