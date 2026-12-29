@@ -23,6 +23,7 @@ var prog_want := 0.0
 var card: Label
 var card_t := 0.0
 var home_on := false
+var cine := false
 var title: Control
 var iris: ColorRect
 var iris_mat: ShaderMaterial
@@ -276,12 +277,18 @@ func set_home(on: bool) -> void:
 	home_on = on
 
 
-func name_card(n: String) -> void:
+## Durante un plano de cine se recogen los botones; vuelven al terminar o al deslizar el dedo.
+func set_cine(on: bool) -> void:
+	cine = on
+
+
+func name_card(n: String, sec := 2.6) -> void:
 	if card.text != n or card_t <= 0.0:
 		card.text = n
+		card.add_theme_font_size_override("font_size", int(74.0 * minf(1.0, 13.0 / maxf(1.0, n.length()))))
 		card.scale = Vector2.ONE * 0.3
 		card.create_tween().tween_property(card, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	card_t = 2.6
+	card_t = sec
 
 
 func ripple(p: Vector2) -> void:
@@ -300,7 +307,7 @@ func _process(dt: float) -> void:
 	var playing: bool = title == null
 	for n in btn:
 		var b: Dictionary = btn[n]
-		var want := 1.0 if playing and (n != "home" or home_on) and (n != "update" or update_on) else 0.0
+		var want := 1.0 if playing and (n != "home" or home_on) and (n != "update" or update_on) and (not cine or n == "star") else 0.0
 		b.vis = move_toward(b.vis, want, dt * 3.0)
 		# muelle: rebota como gelatina
 		var goal := 0.55 if b.down else 0.0

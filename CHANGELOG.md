@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.5.0 (Godot 3D, rama godot-3d) - 2026-12-29
+
+- **Eventos en la granja**: cada minuto mas o menos pasa algo especial y la camara va a verlo: un ovni simpatico, un globo que reparte merienda, un huevo gigante con un dinosaurio, un desfile de pinguinos, una bola gigante, fuegos artificiales y (en Navidad) Papa Noel con sus renos. Deslizar el dedo devuelve la camara al nino.
+- **Regalos**: la camara va al animal que recibe el regalo y lo rodea mientras lo celebra.
+- **Banera con ducha y espuma** para lavar a los animales llenos de barro. Van solos, se les puede llevar con el dedo o tocar la banera para llamarlos. El barro ya casi no se quita solo.
+- **Sombras nitidas**: mapa de sombras de 4096, dos tramos y bordes suaves. Si el movil va justo, bajan de resolucion solas.
+- Arreglado: un animal cogido mientras iba montado en otro no hacia caso al tobogan ni al carrito al soltarlo.
+
 ## 2.4.0 (Godot 3D, rama godot-3d) - 2026-12-29
 
 - **Tema de Navidad** (del 1 de diciembre al 8 de enero, se pone y se quita solo): nieve, abeto gigante con luces y regalos, muñeco de nieve, guirnaldas en casas y valla, coronas, bastones de caramelo, trineo, gorros y cuernos de reno, galletas de jengibre y estanque convertido en pista de patinaje. El boton de lluvia hace nevar y deja un muñequito.

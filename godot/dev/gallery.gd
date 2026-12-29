@@ -3,6 +3,7 @@ extends Node3D
 func _ready() -> void:
 	var sets := {"animals": ["pig", "piglet", "piglet_spot", "sheep", "cow", "pony", "hen", "chick", "duck", "bunny", "puppy"],
 		"props": ["tree", "bush", "flower", "tuft", "rock", "cloud", "fence", "house", "barn", "slide", "trampoline", "tractor", "cart", "gift", "haybale"], "homes": ["house", "home_cow", "home_pony", "home_sheep", "home_hen", "home_duck", "home_puppy", "home_bunny"],
+		"events": ["penguin", "dino", "deer", "santa", "egg", "ufo", "airballoon", "bath"],
 		"small": ["apple", "carrot", "corn", "balloon", "lily", "star", "heart", "note", "hat_party", "hat_crown", "hat_flower", "hat_bow", "hat_top"]}
 	var which := "animals"
 	var yaw := 0.45

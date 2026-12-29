@@ -15,7 +15,7 @@ func _process(dt: float) -> void:
 	if scene_t > 0.0 or main.critters.is_empty():
 		return
 	scene_t = randf_range(3.0, 6.0)
-	if main.night or main.party > 0.0:
+	if main.night or main.party > 0.0 or main.events.on != "":
 		return
 	var free: Array = main.critters.filter(func(c: Critter) -> bool: return c.free_to_play() and main.in_house(c.position) == "")
 	if free.size() < 3:
@@ -224,6 +224,9 @@ func next_for(c: Critter) -> void:
 		return
 	if main.night:
 		to_bed(c)
+		return
+	if c.muddy > 0.45 and randf() < 0.6:       # a la bañera
+		main.go_bath(c)
 		return
 	var f = main.nearest_food(c)
 	if f != null:

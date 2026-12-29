@@ -11,6 +11,15 @@ signal loaded                 # el mundo está construido: la pantalla de inicio
 var HATS := ["party", "crown", "flower", "bow", "top"]
 var FOODS := ["apple", "carrot", "corn"]
 var playable := false
+var extras: Array = []        # figurantes de los eventos (para sus sombras de contacto)
+var events: FarmEvents
+
+# plano cinematográfico: una función que devuelve {at, d, yaw, pitch}. cine_k mezcla con la cámara normal
+var cine_fn := Callable()
+var cine_on := false
+var cine_k := 0.0
+var cine_left := 1.0e9
+var cs := {at = Vector3.ZERO, d = 20.0, yaw = 0.0, pitch = 0.5}
 
 var world: World
 var fx: Fx
@@ -83,6 +92,9 @@ func _ready() -> void:
 	director = Director.new()
 	director.main = self
 	add_child(director)
+	events = FarmEvents.new()
+	events.main = self
+	add_child(events)
 	_cast()
 	world.guests()
 	for i in 2:
@@ -143,7 +155,12 @@ func _demo(what: String) -> void:
 				for i in 5:
 					critters[[0, 5, 6, 12, 13][i]].wear(HATS[i])
 			"upd": ui.set_update("")
-			"tractor", "tree", "barn", "hay0", "slide", "xtree", "snowman": _toy(w)
+			"tractor", "tree", "barn", "hay0", "slide", "xtree", "snowman", "bath": _toy(w)
+			"dirty":
+				for i in [0, 1, 4, 5]:
+					critters[i].muddy = 0.95
+			"ovni", "globo", "huevo", "pinguinos", "bola", "papanoel", "fuegos": events.start(w)
+			"open": _open_gift()
 			_: _on_button(w)
 
 
@@ -165,6 +182,31 @@ func _cast() -> void:
 		k.heading = randf_range(-0.8, 0.8)
 		if k.kind == "duck":
 			k._enter_water()
+
+
+## Plano de cine sobre lo que devuelva fn. Dura `sec` o hasta cine_end(); deslizar el dedo lo corta.
+func cine(fn: Callable, sec := 1.0e9) -> void:
+	if not cine_on and cine_k <= 0.01:
+		cs = {at = cam_at, d = cam_d, yaw = yaw, pitch = _pitch_now()}
+	cine_fn = fn
+	cine_on = true
+	cine_left = sec
+	focus = null
+	pan_v = Vector3.ZERO
+
+
+func cine_end() -> void:
+	if cine_on:
+		cine_on = false
+		view = _clamp_view(Vector3(cs.at.x, 0, cs.at.z))
+		cam_at = view
+
+
+func is_held(c: Critter) -> bool:
+	for k in fingers:
+		if fingers[k].mode == "critter" and fingers[k].obj == c:
+			return true
+	return false
 
 
 func make_critter(kind: String, puppet := false) -> Critter:
@@ -207,7 +249,7 @@ func in_house(p: Vector3) -> String:
 	return World.home_near(p, -0.12)
 
 
-var ROUND := [[World.TREE, 0.45], [World.HAY, 0.8], [World.HAY2, 0.8],
+var ROUND := [[World.BATH, 1.75], [World.TREE, 0.45], [World.HAY, 0.8], [World.HAY2, 0.8],
 	[World.SLIDE + Vector3(0, 0, -2.1), 0.75], [World.SLIDE + Vector3(0, 0, -0.9), 0.75], [World.SLIDE + Vector3(0, 0, 0.3), 0.75], [World.SLIDE + Vector3(0, 0, 1.5), 0.7]]
 
 
@@ -252,7 +294,7 @@ func keep_in(c: Critter) -> void:
 	var p := c.position
 	var m: float = c.def.r * 0.75 + 0.15
 	var q := Vector3(clampf(p.x, -World.HX + m, World.HX - m), p.y, clampf(p.z, -World.HZ + m, World.HZ - m))
-	if c.mode == Critter.Mode.AIR and p.distance_to(world.cart.position) < 1.9:
+	if c.floor_y > 0.0 or (c.mode == Critter.Mode.AIR and p.distance_to(world.cart.position) < 1.9):
 		return
 	if q != p:
 		c.position = p.move_toward(q, 0.22)
@@ -348,6 +390,11 @@ func try_special_landing(c: Critter) -> bool:
 		c.task.u = 0.0
 		c.mode = Critter.Mode.PATH
 		Sfx.play("wee", p, 0.9, c.def.pitch)
+		return true
+	if Vector2(p.x - World.BATH.x, p.z - World.BATH.z).length() < 1.5 and p.y < 1.3 and p.y > 0.2 and world.bathers < 4:
+		c.mode = Critter.Mode.FREE
+		c.vel = Vector3.ZERO
+		c.take_bath()
 		return true
 	if p.distance_to(world.cart.position + Vector3(0, 0.7, 0)) < 1.15:
 		c.mount(world.cart, 16.0)
@@ -630,7 +677,7 @@ func _tap_world(p: Vector2) -> void:
 	for q in [[world.tractor.position + Vector3(0, 1.0, 0), 1.3, "tractor"], [world.cart.position + Vector3(0, 0.6, 0), 0.9, "tractor"],
 			[World.TREE + Vector3(0, 2.4, 0), 1.35, "tree"], [World.BARN + Vector3(0, 2.0, 1.0), 2.3, "barn"], [World.HAY + Vector3(0, 0.6, 0), 0.8, "hay0"], [World.HAY2 + Vector3(0, 0.6, 0), 0.8, "hay1"],
 			[World.XTREE + Vector3(0, 2.6, 0), 2.0 if Toy.xmas else 0.0001, "xtree"], [World.SNOWMAN + Vector3(0, 1.3, 0), 1.2 if Toy.xmas else 0.0001, "snowman"],
-			[World.TRAMP + Vector3(0, 0.45, 0), 1.2, "tramp"], [World.SLIDE + Vector3(0, 1.0, 0.3), 1.2, "slide"]]:
+			[World.BATH + Vector3(0, 0.9, 0), 1.7, "bath"], [World.TRAMP + Vector3(0, 0.45, 0), 1.2, "tramp"], [World.SLIDE + Vector3(0, 1.0, 0.3), 1.2, "slide"]]:
 		if q[1] > 0.01 and _hit(q[0], q[1], p) < 1.0:
 			_toy(q[2])
 			_star()
@@ -669,6 +716,7 @@ func _drag(f: Dictionary) -> void:
 		if pinch > 0.0:
 			zoom = clampf(zoom * pinch / maxf(d, 1.0), 0.5, fit_d / near_d)
 			yaw = clampf(yaw + angle_difference(pinch_a, an), -1.2, 1.2)
+		cine_end()
 		for g in grounds:
 			g.moved = true
 			g.from = g.at
@@ -707,6 +755,7 @@ func _pan(a: Vector2, b: Vector2) -> void:
 	if ga == Vector3.INF or gb == Vector3.INF:
 		return
 	focus = null
+	cine_end()
 	var d := (ga - gb).limit_length(4.0)
 	pan_v = pan_v.lerp(d / maxf(get_process_delta_time(), 0.008), 0.35).limit_length(26.0)
 	view = _clamp_view(view + d)
@@ -740,6 +789,11 @@ func _lift(f: Dictionary) -> void:
 func _toy(n: String) -> void:
 	match n:
 		"tractor": world.start_tractor()
+		"bath":
+			Sfx.play("scrub", World.BATH, 1.0)
+			for i in 6:
+				fx.foam(World.BATH + Vector3(randf_range(-1.1, 1.1), 0.9, randf_range(-1.1, 1.1)))
+			_call_to_bath()
 		"tree": world.shake_tree()
 		"xtree":
 			world.poke_xtree()
@@ -781,6 +835,29 @@ func _in_pen(p: Vector3) -> Vector3:
 	if k != "":
 		q.z = World.HOMES[k].at.z + World.HOMES[k].hz + 1.2
 	return q
+
+
+## Tocar la bañera: vienen corriendo los más sucios (o los que estén más cerca, a jugar con la espuma).
+func _call_to_bath() -> void:
+	var l := critters.filter(func(c: Critter) -> bool: return c.mode == Critter.Mode.FREE and not c.asleep and not c.swim and not c.bathing and c.act != "roll")
+	l.sort_custom(func(a: Critter, b: Critter) -> bool:
+		return a.muddy * 60.0 - a.position.distance_to(World.BATH) > b.muddy * 60.0 - b.position.distance_to(World.BATH))
+	for c: Critter in l.slice(0, 3 if l.size() > 2 and l[2].muddy > 0.2 else 2):
+		go_bath(c, 2.2)
+
+
+func go_bath(c: Critter, spd := 1.3) -> void:
+	c.stop_all()
+	c.busy = true
+	var d := (c.position - World.BATH) * Vector3(1, 0, 1)
+	d = d.normalized() if d.length() > 0.1 else Vector3.BACK
+	c.go(World.BATH + d * (World.BATH_R + c.def.r + 0.35), spd, 0.5)
+	c.call_fn(func() -> void:
+		c.busy = false
+		if world.bathers < 3 and c.position.distance_to(World.BATH) < 5.0:
+			c.take_bath()
+		else:
+			c.act_for("sit", 2.0).call_fn(func() -> void: go_bath(c)))
 
 
 func _invite(at: Vector3, n: int) -> void:
@@ -925,6 +1002,8 @@ func _send_gift() -> void:
 	add_child(n)
 	n.position = _in_pen(cam_at + Vector3(randf_range(-1.2, 1.2), 0, 1.0)) + Vector3(0, 11, 0)
 	gift = {n = n, box = g, t = 0.0, down = false}
+	var land := Vector3(n.position.x, 0, n.position.z)
+	cine(func() -> Dictionary: return {at = land + Vector3(0, 0.9 + n.position.y * 0.45, 0), d = 17.0, yaw = 0.0, pitch = 0.42} if is_instance_valid(n) else {}, 6.0)
 	Sfx.ui("sparkle", 1.0)
 
 
@@ -936,12 +1015,22 @@ func _open_gift() -> void:
 	Sfx.ui("fanfare", 1.0)
 	fx.confetti(p + Vector3(0, 0.8, 0), 60)
 	fx.burst(p + Vector3(0, 0.8, 0), "star", 7)
+	fx.firework(p + Vector3(0, 1.6, 0), Color("ffd34d"), 30, 0.6)
 	_buzz()
 	var l := critters.filter(func(c: Critter) -> bool: return (c.hat == "" or c.festive) and c.mode == Critter.Mode.FREE)
 	if l.is_empty():
 		l = critters.duplicate()
 	l.sort_custom(func(a: Critter, b: Critter) -> bool: return a.position.distance_to(p) < b.position.distance_to(p))
 	var who: Critter = l[0]
+	# plano del premiado: primero se ve el regalo abrirse y luego la cámara lo rodea de cerca
+	var t0 := t
+	who.stop_all()
+	who.busy = true
+	who.face(p).act_for("wave", 1.4)
+	cine(func() -> Dictionary:
+		var u := clampf((t - t0 - 0.25) / 1.1, 0.0, 1.0)
+		var c: Vector3 = who.global_position + Vector3(0, who.def.h * 0.55, 0)
+		return {at = (p + Vector3(0, 1.0, 0)).lerp(c, smoothstep(0.0, 1.0, u)), d = lerpf(14.0, 6.4 + who.def.h * 1.5, u), yaw = who.heading * 0.0 + sin((t - t0) * 0.55) * 0.55, pitch = 0.27}, 6.6)
 	var hats := HATS.filter(func(h: String) -> bool: return h != who.hat)
 	var h: String = hats.pick_random()
 	# el sombrero vuela del regalo a la cabeza
@@ -957,10 +1046,16 @@ func _open_gift() -> void:
 		who.wear(h)
 		who.say(1.0, 1.1)
 		who.emote("heart")
+		ui.name_card(who.def.name)
+		fx.firework(who.top(), Color("ffe066"), 34, 0.45)
+		for i in 14:
+			fx.sparkle(who.top())
+		Sfx.play("sparkle", who.position, 1.0)
+		who.busy = false
 		if who.mode == Critter.Mode.FREE and not who.asleep and not who.swim:
 			who.stop_all()
-			who.act_for("spin", 0.8).act_for("cheer", 1.2)
-		_focus(who)
+			who.look_at_camera()
+			who.act_for("spin", 0.8).act_for("cheer", 1.6).act_for("wave", 1.6)
 		_save())
 	cheer_all(p)
 
@@ -1025,6 +1120,9 @@ func _load() -> void:
 # ===================================================================== cámara
 
 func _focus(c: Critter) -> void:
+	if cine_on:          # durante un evento la cámara no se va con cada toque
+		ui.name_card(c.def.name)
+		return
 	focus = c
 	focus_t = 7.0
 	ui.name_card(c.def.name)
@@ -1084,6 +1182,23 @@ func _camera(dt: float) -> void:
 		camera.global_transform = _cam_xf(Vector3(0, 1.6, 5.4).lerp(cam_at, e), lerpf(12.0, d, e), sin(t * 0.12) * 0.6 * (1.0 - e), lerpf(0.30, _pitch(), e))
 	else:
 		camera.global_transform = _cam_xf(cam_at, cam_d, yaw, _pitch_now())
+	# mezcla con el plano de cine
+	if cine_on:
+		cine_left -= dt
+		var q: Dictionary = cine_fn.call() if cine_fn.is_valid() else {}
+		if q.is_empty() or cine_left <= 0.0:
+			cine_end()
+		else:
+			var k := minf(1.0, dt * 3.2)
+			cs.at = cs.at.lerp(q.at, k)
+			cs.d = lerpf(cs.d, q.d * clampf(near_d / 27.0, 0.85, 1.15), k)
+			cs.yaw = lerpf(cs.yaw, q.yaw, k)
+			cs.pitch = lerpf(cs.pitch, q.pitch, k)
+	cine_k = move_toward(cine_k, 1.0 if cine_on else 0.0, dt * 0.95)
+	if cine_k > 0.001:
+		var m := smoothstep(0.0, 1.0, cine_k)
+		camera.global_transform = _cam_xf(cam_at.lerp(cs.at, m), lerpf(cam_d, cs.d, m), lerpf(yaw, cs.yaw, m), lerpf(_pitch_now(), cs.pitch, m))
+	ui.set_cine(cine_on)
 	ui.set_home(true)
 
 
@@ -1121,7 +1236,7 @@ func _process(dt: float) -> void:
 
 ## Si el niño se queda parado, un animal se acerca y lo saluda.
 func _hints(dt: float) -> void:
-	idle += dt
+	idle = 0.0 if cine_on else idle + dt
 	if idle > 11.0 and not night:
 		idle = 3.0
 		var l := critters.filter(func(c: Critter) -> bool: return c.free_to_play())
@@ -1132,6 +1247,7 @@ func _hints(dt: float) -> void:
 ## Ajusta la resolución 3D para que vaya fluido en móviles modestos.
 var _ft := 0.0
 var _fn := 0
+var _low_shadow := false
 
 func _quality(_dt: float) -> void:
 	_ft += get_process_delta_time()
@@ -1146,6 +1262,9 @@ func _quality(_dt: float) -> void:
 	var vp := get_viewport()
 	if fps < 42.0 and vp.scaling_3d_scale > 0.55:
 		vp.scaling_3d_scale = maxf(0.55, vp.scaling_3d_scale - 0.12)
+	elif fps < 40.0 and not _low_shadow:
+		_low_shadow = true
+		RenderingServer.directional_shadow_atlas_set_size(2048, true)
 	elif fps < 34.0 and vp.msaa_3d != Viewport.MSAA_DISABLED:
 		vp.msaa_3d = Viewport.MSAA_DISABLED
 	elif fps < 28.0 and world.sun.shadow_enabled:

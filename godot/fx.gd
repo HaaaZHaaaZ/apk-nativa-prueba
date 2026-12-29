@@ -28,7 +28,7 @@ func _ready() -> void:
 
 
 func _spawn(n: Node3D, at: Vector3, v: Vector3, life: float, s: float, grav := 0.0, spin := 0.0) -> void:
-	if items.size() > 170:
+	if items.size() > 260:
 		n.queue_free()
 		return
 	add_child(n)
@@ -106,6 +106,49 @@ func dust(at: Vector3, k: float) -> void:
 		_spawn(_dot(Color("fff1d6")), at + Vector3(cos(a) * 0.3, 0.12, sin(a) * 0.3), Vector3(cos(a) * 1.5, 0.5, sin(a) * 1.5) * k, 0.5, 0.30 * k + 0.1)
 
 
+func shower(at: Vector3) -> void:
+	_spawn(_dot(Color("bfeaff")), at, Vector3(randf_range(-0.5, 0.5), -3.0, randf_range(-0.5, 0.5)), 0.55, 0.10, 9.0)
+
+
+func foam(at: Vector3) -> void:
+	_spawn(_dot(Color.WHITE), at, Vector3(randf_range(-0.5, 0.5), randf_range(0.5, 1.3), randf_range(-0.5, 0.5)), 1.3, randf_range(0.16, 0.34), 0.6)
+
+
+## Explosión de fuegos artificiales: esfera de chispas que cae despacio.
+func firework(at: Vector3, col: Color, n := 44, k := 1.0) -> void:
+	for i in n:
+		var y := 1.0 - 2.0 * (i + 0.5) / n
+		var r := sqrt(1.0 - y * y)
+		var a := i * 2.39996
+		var v := Vector3(cos(a) * r, y, sin(a) * r) * randf_range(4.6, 5.8) * k
+		_spawn(_spark(col if i % 4 else Color.WHITE), at, v, randf_range(1.2, 1.8), randf_range(0.28, 0.42) * k, 2.6)
+		items.back().drag = 1.9
+
+
+var sparks := {}
+
+func _spark(c: Color) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	if not sparks.has("q"):
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * 1.6
+		sparks.q = q
+	m.mesh = sparks.q
+	if not sparks.has(c):
+		var sm := ShaderMaterial.new()
+		sm.shader = Shader.new()
+		sm.shader.code = "shader_type spatial; render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled; uniform vec4 c : source_color; void fragment(){ float d=length(UV*2.0-1.0); float a=pow(max(0.0,1.0-d),2.0); ALBEDO=c.rgb*a*1.5+vec3(pow(max(0.0,1.0-d*2.2),2.0)); }"
+		sm.set_shader_parameter("c", c)
+		sparks[c] = sm
+	m.material_override = sparks[c]
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
+
+func glow(at: Vector3, col: Color, s := 0.4, life := 0.8, v := Vector3.ZERO) -> void:
+	_spawn(_spark(col), at, v, life, s)
+
+
 func sparkle(at: Vector3, c := Color("fff3a8")) -> void:
 	_spawn(_dot(c), at + Vector3(randf_range(-0.3, 0.3), 0.15, randf_range(-0.3, 0.3)), Vector3(randf_range(-0.6, 0.6), randf_range(1.0, 2.2), randf_range(-0.6, 0.6)), 0.7, 0.13, 1.5)
 
@@ -148,6 +191,8 @@ func _process(dt: float) -> void:
 			items.remove_at(i)
 			continue
 		e.v.y -= e.grav * dt
+		if e.has("drag"):
+			e.v *= exp(-e.drag * dt)
 		e.n.position += e.v * dt
 		if e.n.position.y < 0.06 and e.grav > 0.0:
 			e.n.position.y = 0.06

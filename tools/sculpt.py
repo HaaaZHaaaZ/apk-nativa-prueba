@@ -42,6 +42,7 @@ class Model:
         self.name, self.h = name, spacing
         self.prims, self.paints, self.hard, self.cuts = [], [], [], []
         self.rigid = False
+        self.ao_k = 1.0           # intensidad de la oclusión (la lana blanca lleva menos)
         self.occluder = self      # con qué volumen se calcula la oclusión ambiental
         self.bones = [("root", None, (0, 0, 0))]
 
@@ -134,7 +135,7 @@ class Model:
         cnt = np.bincount(e[:, 0], minlength=len(V)) + 1.0
         for _ in range(4):
             a = (np.bincount(e[:, 0], a[e[:, 1]], len(V)) + a) / cnt
-        return a
+        return 1 - (1 - a) * self.ao_k
 
     def _union(self, prims, P):
         d = None
@@ -438,6 +439,7 @@ def piglet_spot():
 @model
 def sheep():
     m = Model("sheep", 0.043)
+    m.ao_k = 0.5
     wool, face = hexc("#fff8ec", 0.0), hexc("#f3cfae")
     m.bone("body", "root", (0, 0.72, 0))
     m.bone("head", "body", (0, 0.92, 0.42))
@@ -1202,6 +1204,7 @@ def hat_top():
 def xmas_tree():
     """Abeto grande con bolas, nieve en las puntas y estrella (hueso star)."""
     m = Model("xmas_tree", 0.11)
+    m.ao_k = 0.7
     g, sn = hexc("#3fae5c"), hexc("#f4fbff", .1)
     m.bone("crown", "root", (0, 1.0, 0))
     m.bone("star", "crown", (0, 6.05, 0))
@@ -1245,9 +1248,9 @@ def snowman():
     m.cap((.20, 1.56, .42), (.30, 1.05, .56), .115, hexc("#ff5c6c", .2), "body", .03, .13)
     m.paint((.27, 1.25, .60), (.2, .05, .3), hexc("#ffffff"), .02)
     m.cap((0, 1.94, .44), (0, 1.91, .86), .085, hexc("#ff8a2b", .4), "head", .01, .025)
-    m.cyl((0, 2.38, 0), .52, .05, hexc("#4a4668", .3), "hat", 0, .04)
+    m.cyl((0, 2.38, 0), .52, .075, hexc("#4a4668", .3), "hat", 0, .06)
     m.cyl((0, 2.68, 0), .34, .30, hexc("#4a4668", .3), "hat", .03, .06)
-    m.tor((0, 2.48, 0), .345, .055, hexc("#ffd34d", .5), "hat", .01)
+    m.tor((0, 2.53, 0), .345, .085, hexc("#ffd34d", .5), "hat", .01)
     for s, nm in ((-1, "armL"), (1, "armR")):
         m.cap((s * .50, 1.26, 0), (s * 1.06, 1.62, .10), .05, hexc("#8a5a3c"), nm, .02, .04)
         m.cap((s * .92, 1.52, .08), (s * 1.12, 1.46, .16), .035, hexc("#8a5a3c"), nm, .02)
@@ -1364,6 +1367,210 @@ def icon_snow():
             a = t + s * .9
             m.cap(d * .34, d * .34 + np.array([math.cos(a), math.sin(a), 0]) * .20, .055, w, k=.03)
     m.ell((0, 0, 0), (.14,) * 3, w, k=.04)
+    return m
+
+
+# --- visitantes de los eventos y baño
+
+@model
+def penguin():
+    m = _bird("penguin", 1, "#4a5488", "#3d4675", "#ffa63d", tail=0.02)
+    w = hexc("#ffffff")
+    m.paint((0, .34, .24), (.225, .27, .22), w, .03)
+    for s in (-1, 1):
+        m.paint((s * .095, .745, .36), (.125, .145, .16), w, .03)
+    m.paint((0, .66, .36), (.13, .10, .10), w, .03)
+    m.paint((0, .695, .47), (.075, .062, .075), hexc("#ffa63d", .4), .01)
+    m.tor((0, .56, .08), .20, .062, hexc("#ff5c6c", .1), "body", .02)
+    m.cap((.13, .53, .24), (.17, .33, .30), .058, hexc("#ff5c6c", .1), "body", .02)
+    return m
+
+
+@model
+def dino():
+    m = Model("dino", 0.045)
+    c, b, sp = hexc("#7ed6a0"), hexc("#fff3c4"), hexc("#ff9a5c", .2)
+    m.bone("body", "root", (0, .72, 0))
+    m.bone("head", "body", (0, 1.12, .16))
+    m.ell((0, .72, -.04), (.48, .54, .46), c, "body")
+    for nm, s in (("legBL", -1), ("legBR", 1)):
+        m.bone(nm, "body", (.27 * s, .42, 0))
+        m.ell((.30 * s, .36, .02), (.19, .26, .22), c, nm, .08)
+        m.cap((.30 * s, .10, .02), (.30 * s, .095, .20), .115, c, nm, .06)
+        m.paint((.30 * s, .06, .33), (.14, .10, .08), hexc("#fff8e0"), .02)
+    for nm, s in (("legFL", -1), ("legFR", 1)):
+        m.bone(nm, "body", (.38 * s, .92, .24))
+        m.cap((.38 * s, .92, .24), (.44 * s, .74, .44), .082, c, nm, .05, .072)
+    m.ell((0, 1.42, .28), (.50, .43, .44), c, "head", .12)
+    m.ell((0, 1.27, .60), (.35, .245, .27), c, "head", .12)
+    m.bone("tail", "body", (0, .55, -.38))
+    for i in range(6):
+        t = i / 5
+        m.ell((0, .52 - .30 * t + .22 * t * t, -.42 - .72 * t), (.29 - .20 * t,) * 3, c, "tail", .08)
+    for y, z, r, bn in ((1.88, .20, .13, "head"), (1.74, -.10, .15, "head"), (1.42, -.24, .15, "head"), (1.08, -.44, .15, "body"), (.80, -.54, .14, "body"), (.60, -.78, .11, "tail"), (.50, -1.05, .085, "tail")):
+        m.ell((0, y, z), (.055, r, r), sp, bn, .03)
+    m.paint((0, .62, .36), (.34, .44, .26), b, .06)
+    for x, y, z, r in ((.40, 1.0, -.12, .10), (-.42, .80, -.10, .12), (.36, 1.66, .10, .09), (-.33, 1.72, .22, .08)):
+        m.paint((x, y, z), r, hexc("#58bd82"), .03)
+    for s in (-1, 1):
+        x, y = s * .085, 1.37
+        m.ball((x, y, m.surface(x, y) - .004), (.022, .028, .014), hexc("#3f8f63", .3), "head", 10)
+    m.face((.225, 1.50), .088, smile=(0, 1.175, .15), mouth=(0, 1.17, .11), cheeks=(.36, 1.32, .12, BLUSH))
+    return m
+
+
+@model
+def deer():
+    m = Model("deer", 0.050)
+    c, l, hoof = hexc("#b98253"), hexc("#f3dcbc"), hexc("#6b4636", .3)
+    m.bone("body", "root", (0, .85, 0))
+    m.bone("head", "body", (0, 1.15, .38))
+    m.ell((0, .86, -.06), (.40, .38, .58), c, "body")
+    m.cap((0, 1.0, .32), (0, 1.32, .50), .21, c, "head", .12, .19)
+    legs4(m, .22, .30, -.38, .60, .115, c, hoof, .11)
+    m.ell((0, 1.50, .58), (.33, .33, .32), c, "head", .10)
+    m.ell((0, 1.38, .84), (.20, .165, .19), l, "head", .09)
+    m.paint((0, .66, .30), (.30, .32, .34), l, .06)
+    for s, nm in ((-1, "earL"), (1, "earR")):
+        m.bone(nm, "head", (s * .26, 1.66, .50))
+        m.ell((s * .40, 1.68, .50), (.17, .085, .06), c, nm, .04, rot(0, 0, s * 14))
+        m.cap((s * .13, 1.78, .52), (s * .24, 2.16, .46), .045, hexc("#7a5238"), "head", .03)
+        m.cap((s * .18, 1.95, .49), (s * .38, 2.08, .52), .038, hexc("#7a5238"), "head", .03)
+        m.cap((s * .22, 2.08, .47), (s * .12, 2.24, .50), .034, hexc("#7a5238"), "head", .03)
+    m.bone("tail", "body", (0, 1.02, -.60))
+    m.ell((0, 1.04, -.64), (.09, .13, .08), l, "tail", .03)
+    m.tor((0, 1.12, .40), .245, .05, hexc("#f2414f", .3), "head", .01, rot(-28))
+    m.ell((0, .93, .62), (.075,) * 3, hexc("#ffd23f", .9), "head", 0)
+    m.ball((0, 1.42, m.surface(0, 1.42) + .02), (.085, .078, .07), hexc("#ff3048", .9), "head", 14)
+    m.face((.185, 1.56), .070, smile=(0, 1.30, .07), mouth=(0, 1.29, .06), cheeks=(.25, 1.42, .08, BLUSH))
+    return m
+
+
+@model
+def santa():
+    m = Model("santa", 0.045)
+    r, w, sk = hexc("#f2414f", .15), hexc("#ffffff", 0), hexc("#ffd9bd")
+    m.bone("body", "root", (0, .4, 0))
+    m.bone("armR", "body", (.42, .92, 0))
+    m.ell((0, .55, 0), (.55, .56, .48), r, "body")
+    m.tor((0, .45, 0), .53, .055, hexc("#3a3448", .4), "body", .01)
+    m.ell((0, .45, .52), (.10, .09, .05), hexc("#ffd23f", .9), "body", 0)
+    m.ell((0, 1.26, .04), (.40, .38, .36), sk, "body", .04)
+    m.ell((0, 1.02, .24), (.36, .33, .24), w, "body", .05)
+    for s in (-1, 1):
+        m.ell((s * .13, 1.14, .41), (.14, .065, .08), w, "body", .03)
+        b = "armR" if s > 0 else "body"
+        m.cap((s * .44, .92, .02), (s * .66, 1.18 if s > 0 else .70, .18), .13, r, b, .05, .12)
+        m.ell((s * .70, 1.28 if s > 0 else .64, .22), (.12,) * 3, w, b, .02)
+    for i in range(12):
+        t = i * math.pi / 6
+        m.ell((math.cos(t) * .37, 1.47, .03 + math.sin(t) * .34), (.10, .09, .10), w, "body", .03)
+    m.cap((0, 1.52, 0), (.06, 1.86, -.04), .30, r, "body", .05, .17)
+    m.cap((.06, 1.86, -.04), (.34, 1.92, -.06), .17, r, "body", .06, .08)
+    m.ell((.42, 1.84, -.05), (.125,) * 3, w, "body", .01)
+    m.ball((0, 1.21, m.surface(0, 1.25) + .03), (.075, .065, .06), hexc("#ff9a86", .4), "body", 12)
+    m.face((.145, 1.33), .048, "body", smile=None, cheeks=(.24, 1.22, .08, BLUSH))
+    return m
+
+
+@model
+def egg():
+    """Huevo gigante en dos mitades (hueso top) que se abre."""
+    m = Model("egg", 0.06)
+    m.ao_k = 0.35
+    m.rigid = True
+    c = hexc("#fff3d6", .5)
+    m.bone("top", "root", (0, 1.0, -.7))
+    m.ell((0, 1.05, 0), (.82, 1.08, .82), c)
+    m.cut("ell", hexc("#ffe0a0"), c=np.array([0, 1.05, 0]), r=np.array([.72, .98, .72]))
+    for i in range(12):
+        t = i * math.pi / 6
+        m.cut("ell", hexc("#ffe0a0"), c=np.array([math.cos(t) * .78, 1.10, math.sin(t) * .78]), r=np.array([.17, .26, .17]))
+    m.cut("box", c, c=np.array([0, 2.12, 0]), r=np.array([2, 1.0, 2]), rnd=.02)
+    for i in range(9):
+        t = i * .70
+        m.ell((math.cos(t) * .60, 1.42 + .1 * math.sin(i * 2.3), math.sin(t) * .60), (.17, .24, .17), c, "top", .08)
+    m.ell((0, 1.34, 0), (.785, .80, .785), c, "top", .05)
+    for x, y, z, r, k in ((.5, .62, .58, .20, "#ff9ab8"), (-.45, .85, .62, .17, "#8fd0ff"), (.1, .38, .70, .15, "#ffd86b"), (.32, 1.62, .58, .18, "#8fd0ff"), (-.36, 1.75, .45, .15, "#ff9ab8"), (-.7, .5, .2, .17, "#9be07a"), (0, 1.95, .35, .13, "#ffd86b")):
+        m.paint((x, y, z), r, hexc(k, .5), .03)
+    return m
+
+
+@model
+def ufo():
+    m = Model("ufo", 0.075)
+    a, b = hexc("#b9a8ff", .6), hexc("#8d74e0", .5)
+    m.ell((0, 0, 0), (1.65, .36, 1.65), a)
+    m.ell((0, -.16, 0), (1.05, .34, 1.05), b, k=.06)
+    m.tor((0, 0, 0), 1.60, .10, hexc("#ffd23f", .8), k=.03)
+    m.ell((0, .30, 0), (.80, .74, .80), hexc("#a8ecff", .95), k=.03)
+    for i in range(10):
+        t = i * math.pi / 5
+        m.ell((math.cos(t) * 1.28, -.16, math.sin(t) * 1.28), (.14, .10, .14), hexc(("#ff5c86", "#ffe066", "#7dff9a")[i % 3], .95), k=0)
+    m.cap((0, .98, 0), (.10, 1.40, 0), .062, b, k=.02)
+    m.ell((.12, 1.48, 0), (.12,) * 3, hexc("#ff5c86", .95), k=0)
+    m.face((.24, .52), .10, "root", smile=(0, .30, .15), mouth=(0, .28, .09), cheeks=(.40, .36, .12, BLUSH))
+    return m
+
+
+@model
+def airballoon():
+    m = Model("airballoon", 0.07)
+    pal = ["#ff6f91", "#fff6ea", "#ffc93d", "#fff6ea", "#5fc0ff", "#fff6ea"]
+    for i in range(12):
+        t = i * math.pi / 6
+        m.ell((math.cos(t) * .62, 4.9, math.sin(t) * .62), (1.10, 1.75, 1.10), hexc(pal[i % 6], .35), k=.05)
+    m.cap((0, 3.2, 0), (0, 2.65, 0), .62, hexc("#ffc93d", .3), k=.25, rb=.40)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.cap((sx * .48, .95, sz * .48), (sx * .38, 2.70, sz * .38), .10, hexc("#a8714a"), k=.03)
+    m.box((0, .50, 0), (.62, .46, .62), hexc("#d79a5b"), rnd=.14)
+    m.paint((0, .98, 0), (.62, .12, .62), hexc("#8a5a3c"), .05)
+    for y in (.28, .62):
+        m.box((0, y, 0), (.68, .07, .68), hexc("#b87a3e"), rnd=.07)
+    for sx in (-1, 1):
+        m.cap((sx * .60, .95, -.60), (sx * .60, .95, .60), .12, hexc("#ff6f91", .3), k=.02)
+        m.cap((-.60, .95, sx * .60), (.60, .95, sx * .60), .12, hexc("#ff6f91", .3), k=.02)
+    return m
+
+
+@model
+def bath():
+    """Bañera grande con ducha: aquí se lavan los animales embarrados."""
+    m = Model("bath", 0.075)
+    m.rigid = True
+    m.bone("shower", "root", (0, 0, 0))
+    b, w, g = hexc("#8fd6f7", .5), hexc("#ffffff", .5), hexc("#ffd23f", .8)
+    m.cyl((0, .50, 0), 1.62, .42, b, rnd=.16)
+    m.tor((0, .92, 0), 1.56, .135, w, k=.03)
+    for i in range(6):
+        t = i * math.pi / 3 + .5
+        m.ell((math.cos(t) * 1.38, .10, math.sin(t) * 1.38), (.19, .14, .19), g, k=.03)
+    m.cut("cyl", hexc("#d9f3ff", .4), c=np.array([0, .85, 0]), ra=1.42, rb=.62, rnd=.12)
+    for i in range(9):
+        t = i * 2 * math.pi / 9
+        m.paint((math.cos(t) * 1.62, .50, math.sin(t) * 1.62), .17, w, .03)
+    p = [(-1.15, .7, -1.30), (-1.15, 2.7, -1.30), (-1.0, 3.25, -1.12), (-.55, 3.55, -.62), (-.05, 3.55, -.06)]
+    for u, v in zip(p, p[1:]):
+        m.cap(u, v, .085, g, "shower", .03)
+    m.cap((0, 3.52, 0), (0, 3.38, 0), .10, g, "shower", .04)
+    m.cyl((0, 3.30, 0), .46, .085, hexc("#ff8fb0", .4), "shower", .03, .06)
+    for q in ((-1.38, 1.5, -1.30), (-.92, 1.5, -1.30)):
+        m.ell(q, (.13, .13, .13), hexc("#ff5c6c" if q[0] < -1.2 else "#4db4ff", .6), "shower", .02)
+    m.cap((-1.38, 1.5, -1.30), (-.92, 1.5, -1.30), .06, g, "shower", .02)
+    return m
+
+
+@model
+def snowball():
+    m = Model("snowball", 0.09)
+    rng = np.random.default_rng(8)
+    m.ell((0, 0, 0), (1, 1, 1), hexc("#f4fbff", .1))
+    for i in range(22):
+        y = 1 - 2 * (i + .5) / 22
+        r, a = math.sqrt(1 - y * y), i * 2.39996
+        q = .16 + rng.random() * .10
+        m.ell((math.cos(a) * r * .92, y * .92, math.sin(a) * r * .92), (q,) * 3, hexc("#dcecfb", .1), k=.10)
     return m
 
 

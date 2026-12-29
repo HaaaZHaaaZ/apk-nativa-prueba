@@ -21,6 +21,10 @@ const KINDS := {
 	"duck": {scale = 1.12, speed = 1.8, r = 0.42, h = 1.15, voice = "quack", pitch = 1.0, gait = "bird", back = 0.66, name = "PATO"},
 	"bunny": {scale = 0.95, speed = 2.8, r = 0.42, h = 1.4, voice = "bunny", pitch = 1.0, gait = "hop", back = 0.70, name = "CONEJO"},
 	"puppy": {scale = 1.02, speed = 3.0, r = 0.48, h = 1.35, voice = "bark", pitch = 1.1, gait = "walk", back = 0.82, name = "PERRITO"},
+	# visitantes de los eventos
+	"penguin": {scale = 1.05, speed = 1.7, r = 0.42, h = 1.15, voice = "quack", pitch = 1.35, gait = "bird", back = 0.66, name = "PINGÜINO"},
+	"dino": {scale = 1.05, speed = 1.6, r = 0.7, h = 1.95, voice = "roar", pitch = 1.1, gait = "walk", back = 1.0, name = "DINOSAURIO"},
+	"deer": {scale = 1.0, speed = 2.6, r = 0.6, h = 2.0, voice = "peeps", pitch = 0.7, gait = "walk", back = 1.2, name = "RENO"},
 }
 const BIG := ["pig", "sheep", "cow", "pony"]
 
@@ -39,6 +43,9 @@ var act_t := 0.0
 var act_len := 1.0
 var muddy := 0.0
 var swim := false
+var floor_y := 0.0             # altura del suelo que pisa (dentro de la bañera)
+var force := {}                # postura impuesta a los figurantes
+var foam_node: Node3D
 var asleep := false
 var busy := false              # en una escena del director
 var bounces := 0
@@ -161,6 +168,7 @@ func stop_all() -> void:
 	task = {}
 	act = ""
 	busy = false
+	_leave_bath()
 	if asleep:
 		asleep = false
 	if mode == Mode.PATH:
@@ -271,6 +279,7 @@ func grab() -> void:
 
 
 func release(throw_v: Vector3) -> void:
+	ride_cool = 0.0          # lo suelta el niño: que haga caso a donde lo pone
 	mode = Mode.AIR
 	vel = Vector3(clampf(throw_v.x, -6, 6), clampf(throw_v.y, -2, 4), clampf(throw_v.z, -6, 6)) * 0.55
 	bounces = 0
@@ -470,10 +479,15 @@ func _on_path(dt: float) -> void:
 
 
 func _free(dt: float) -> void:
-	position.y = lerpf(position.y, 0.0, minf(1.0, dt * 10.0))
 	if puppet:
-		_do_act(dt)
+		if act != "":
+			_do_act(dt)
+		elif speed > 0.05:
+			_gait(dt)
+		for k in force:
+			g[k] = force[k]
 		return
+	position.y = lerpf(position.y, floor_y, minf(1.0, dt * 10.0))
 	if swim:
 		_swim(dt)
 		return
@@ -684,7 +698,7 @@ func _do_act(dt: float) -> void:
 			ear_v += sin(t * 42.0) * 3.0
 			if fmod(t, 0.12) < dt:
 				main.fx.drops(global_position + Vector3(0, def.h * 0.5, 0), 3, muddy > 0.2)
-			muddy = maxf(0.0, muddy - dt * 0.5)
+			muddy = maxf(0.0, muddy - dt * 0.12)
 		"dance":
 			var b: float = main.beat() + beat_off
 			var s := sin(b * PI)
@@ -706,6 +720,18 @@ func _do_act(dt: float) -> void:
 		"sniff":
 			g.hp = 0.62 + sin(t * 9.0) * 0.07
 			g.hy = sin(t * 1.7) * 0.30
+		"bath":
+			# en remojo: se balancea, cierra los ojos y se le va el barro
+			g.y = sin(t * 3.0) * 0.06
+			g.roll = sin(t * 4.2) * 0.14
+			g.hr = sin(t * 5.0) * 0.2
+			g.hp = -0.18
+			g.eye = 0.1
+			g.mouth = 0.5 + 0.4 * sin(t * 5.0)
+			g.wing = 0.5 + 0.5 * sin(t * 12.0)
+			muddy = maxf(0.0, muddy - dt / 3.2)
+			if fmod(t, 0.85) < dt:
+				Sfx.play("scrub", global_position, 0.8)
 		"drink":
 			g.hp = 0.80 + sin(t * 8.0) * 0.05
 			g.mouth = 0.4
@@ -750,8 +776,56 @@ func _do_act(dt: float) -> void:
 				act_t = 0.0
 				tasks.append({k = "act", name = "shake", sec = 0.6})
 	if act_t <= 0.0:
+		if act == "bath":
+			_leave_bath()
 		act = ""
 		asleep = false
+
+
+## Se mete en la bañera (desde el borde o porque lo sueltan encima).
+func take_bath() -> void:
+	var slot: int = main.world.bathers % 3
+	main.world.bathers += 1
+	floor_y = 0.26
+	bathing = true
+	var off := Vector3(0, 0, 0.25) if not small() else Vector3([-0.62, 0.62, 0.0][slot], 0, [0.35, 0.35, -0.55][slot])
+	tasks.push_front({k = "act", name = "bath", sec = 4.6})
+	tasks.push_front({k = "path", pts = [[World.BATH + off + Vector3(0, 0.26, 0), 0.5, "hop"]]})
+	main.fx.drops(World.BATH + Vector3(0, 0.9, 0), 10)
+	Sfx.play("water", World.BATH, 0.9)
+	if foam_node == null:
+		foam_node = Node3D.new()
+		add_child(foam_node)
+		foam_node.top_level = true
+		for i in 7:
+			var b := MeshInstance3D.new()
+			b.mesh = main.fx.dot
+			b.material_override = main.fx._dot(Color.WHITE).material_override
+			var a := i * 2.4
+			b.position = Vector3(cos(a) * 0.17, 0.05 + 0.05 * (i % 3), sin(a) * 0.17) if i else Vector3(0, 0.2, 0)
+			b.scale = Vector3.ONE * (0.26 - 0.02 * i)
+			foam_node.add_child(b)
+
+
+var bathing := false
+
+func _leave_bath() -> void:
+	if not bathing:
+		return
+	bathing = false
+	floor_y = 0.0
+	main.world.bathers = maxi(0, main.world.bathers - 1)
+	if foam_node:
+		foam_node.queue_free()
+		foam_node = null
+	if mode == Mode.FREE and act == "bath":      # limpio y reluciente: sale de un salto y se sacude
+		var out := World.BATH + Vector3(randf_range(-1.2, 0.4), 0, 2.9)
+		tasks.push_front({k = "act", name = "cheer", sec = 1.0})
+		tasks.push_front({k = "act", name = "shake", sec = 0.8})
+		tasks.push_front({k = "path", pts = [[out, 0.6, "hop"]]})
+		muddy = 0.0
+		Sfx.play("sparkle", global_position, 1.0)
+		main.fx.burst(global_position + Vector3(0, def.h * 0.7, 0), "star", 5)
 
 
 func _lie_depth() -> float:
@@ -830,7 +904,11 @@ func _pose(dt: float) -> void:
 			skel.set_bone_pose_position(bones[l[0]], rest[l[0]] - rest.body + Vector3(0, up, 0))
 	mat.set_shader_parameter("mud", muddy)
 	if muddy > 0.0 and act != "roll":
-		muddy = maxf(0.0, muddy - dt * 0.012)
+		muddy = maxf(0.0, muddy - dt * 0.0025)      # casi no se va solo: para eso está la bañera
+	if foam_node:
+		var fb := skel.global_transform * skel.get_bone_global_pose(bones.head)
+		foam_node.global_position = fb * (CROWN[kind] - rest_global("head"))
+		foam_node.scale = Vector3.ONE * (1.6 if not small() else 1.1)
 	if hat_node:
 		var hb := skel.global_transform * skel.get_bone_global_pose(bones.head)
 		hat_node.global_transform = hb * Transform3D(Basis.IDENTITY, hat_off)
@@ -852,13 +930,16 @@ func wear(h: String) -> void:
 	add_child(hat_node)
 	hat_node.top_level = true
 	# coronilla de cada animal (altura y profundidad de la cabeza en el modelo)
-	var crown: Vector3 = {
-		"pig": Vector3(0, 1.41, 0.46), "piglet": Vector3(0, 1.25, 0.28), "piglet_spot": Vector3(0, 1.25, 0.28), "sheep": Vector3(0, 1.55, 0.54),
-		"cow": Vector3(0, 1.84, 0.72), "pony": Vector3(0, 2.14, 0.72), "hen": Vector3(0, 1.0, 0.10), "chick": Vector3(0, 0.96, 0.15),
-		"duck": Vector3(0, 1.02, 0.15), "bunny": Vector3(0, 1.10, 0.24), "puppy": Vector3(0, 1.26, 0.38)}[kind]
-	hat_off = crown - rest_global("head")
+	hat_off = CROWN[kind] - rest_global("head")
 	hat_node.scale = Vector3.ONE
 	squash(0.8)
+
+
+const CROWN := {
+		"pig": Vector3(0, 1.41, 0.46), "piglet": Vector3(0, 1.25, 0.28), "piglet_spot": Vector3(0, 1.25, 0.28), "sheep": Vector3(0, 1.55, 0.54),
+		"cow": Vector3(0, 1.84, 0.72), "pony": Vector3(0, 2.14, 0.72), "hen": Vector3(0, 1.0, 0.10), "chick": Vector3(0, 0.96, 0.15),
+		"duck": Vector3(0, 1.02, 0.15), "bunny": Vector3(0, 1.10, 0.24), "puppy": Vector3(0, 1.26, 0.38),
+		"penguin": Vector3(0, 0.96, 0.15), "dino": Vector3(0, 1.80, 0.34), "deer": Vector3(0, 1.78, 0.60)}
 
 
 func rest_global(b: String) -> Vector3:

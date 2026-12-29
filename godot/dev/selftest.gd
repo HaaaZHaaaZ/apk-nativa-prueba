@@ -48,6 +48,7 @@ func _ready() -> void:
 	m = get_parent()
 	var part: String = m.opts.test
 	m.start(true)
+	m.events.wait = 1.0e9
 	await wait(1.0)
 	if has_method("p_" + part): await call("p_" + part)
 	print("PRUEBA %s: %d bien, %d mal %s" % [part, ok, bad.size(), bad])
@@ -96,9 +97,13 @@ func p_arrastre() -> void:
 	for c in m.critters: small[c.kind] = c
 	await carry(small.bunny, W.TRAMP); await wait(1.4); check(small.bunny.bounces > 0 or small.bunny.position.y > 0.5, "conejo rebota en la cama elástica")
 	await carry(small.piglet, W.MUD); await wait(1.0); check(small.piglet.muddy > 0.2, "cerdito se embarra")
-	await carry(small.puppy, W.POND); await wait(0.9); check(small.puppy.swim, "perrito nada o patina"); await wait(9.0); check(not small.puppy.swim, "perrito sale del agua")
+	await carry(small.puppy, W.POND); await wait(0.9); check(small.puppy.swim, "perrito nada o patina"); var out := false
+	for i in 90:      # puede volver a entrar tras una pelota: basta con que salga
+		await wait(0.1); out = out or not small.puppy.swim
+	check(out, "perrito sale del agua")
 	var cow: Critter = small.cow; cow.stop_all(); cow.act_for("sit", 30.0); await wait(0.3)
 	await carry(small.chick, cow.position + Vector3(0, 2.6, 0)); small.chick.position = cow.position + Vector3(0, 2.6, 0); small.chick.vel = Vector3.ZERO; await wait(0.8); check(small.chick.mode == Critter.Mode.RIDE, "pollito monta en la vaca: modo %d" % small.chick.mode)
+	small.hen.stop_all(); small.hen.position = cow.position + Vector3(0, 1.5, 0); small.hen.mount(cow, 30.0); await wait(0.2); check(small.hen.mode == Critter.Mode.RIDE, "gallina montada antes de cogerla")
 	await carry(small.hen, World.SLIDE + Vector3(0, 2.6, -0.4)); small.hen.position = World.SLIDE + Vector3(0, 2.6, -0.4); await wait(0.6); check(small.hen.mode == Critter.Mode.PATH or small.hen.position.z > World.SLIDE.z + 1.0, "gallina baja por el tobogán"); await wait(2.0); check(small.hen.mode != Critter.Mode.PATH, "gallina termina el tobogán")
 	await carry(small.duck, W.cart.position); small.duck.position = W.cart.position + Vector3(0, 1.4, 0); await wait(1.0); check(small.duck.mode == Critter.Mode.RIDE and W.track_v > 0.5, "pato pasea en el carrito"); await wait(17.5); check(small.duck.mode != Critter.Mode.RIDE, "pato se baja"); await wait(2.0)
 	sane("arrastre")
@@ -119,6 +124,34 @@ func p_juguetes() -> void:
 	check(ent, "la vaca entra en su casa al tocarla")
 	m.stars = 13; m._star(); check(not m.gift.is_empty(), "llega un regalo"); await wait(5.5); m._open_gift(); await wait(2.6); check(m.critters.any(func(c): return c.hat != "" and not c.festive), "alguien estrena sombrero"); check(m.gift.is_empty(), "el regalo se va")
 	sane("juguetes")
+func p_eventos() -> void:
+	await _run_events(["ovni", "globo", "huevo", "bola"])
+func p_eventos2() -> void:
+	await _run_events(["pinguinos", "papanoel", "fuegos"])
+	m.events.wait = 0.2; await wait(0.6); check(m.events.on != "", "los eventos saltan solos"); check(m.cine_on, "la cámara va al evento")
+	finger(0, Vector2(360, 700), true)
+	for i in 8: move(0, Vector2(360, 700 + i * 14)); await get_tree().process_frame
+	check(not m.cine_on, "deslizar el dedo recupera la cámara"); finger(0, Vector2.ZERO, false)
+func _run_events(l: Array) -> void:
+	for e in l:
+		m.events.start(e); await wait(1.0)
+		check(m.events.on == e and m.cine_on, e + " empieza"); var n := 0.0; var bad_cam := 0
+		while m.events.on != "" and n < 45.0:
+			await wait(0.2); n += 0.2
+			var o: Vector3 = m.camera.global_position
+			if not o.is_finite() or o.y < 0.4: bad_cam += 1
+		check(n < 45.0, "%s termina (%.0f s)" % [e, n]); check(bad_cam == 0, e + " cámara bajo el suelo %d" % bad_cam)
+		check(m.extras.is_empty() and not m.cine_on, e + " limpia"); await wait(1.5); sane(e)
+func p_banera() -> void:
+	var g: Critter = m.critters[1]; g.muddy = 0.95; g.stop_all(); m._call_to_bath(); await wait(0.5)
+	var inb := false; var n := 0.0
+	while n < 30.0 and not (inb and not g.bathing): await wait(0.2); n += 0.2; inb = inb or g.bathing
+	check(inb, "el cerdito sucio se mete en la bañera"); check(g.muddy < 0.05, "sale limpio (%.2f)" % g.muddy); await wait(3.0); check(not g.bathing and m.world.bathers == 0 and g.floor_y == 0.0, "sale de la bañera"); check(g.foam_node == null, "sin espuma")
+	var c: Critter = m.critters[5]; c.muddy = 1.0; await carry(c, World.BATH); await wait(1.4); check(c.bathing, "soltar la vaca en la bañera"); c.grab(); await wait(0.2); check(m.world.bathers == 0 and not c.bathing, "sacarla con el dedo"); c.release(Vector3.ZERO); c.position = Vector3(0, 1, 5); await wait(1.0)
+	m.stars = 13; m._star(); check(m.cine_on, "la cámara va al regalo"); await wait(6.0); m._open_gift(); await wait(2.4); check(m.cine_on, "plano del premiado")
+	var who = m.critters.filter(func(q): return q.hat != "" and not q.festive)
+	check(who.size() == 1 and Vector2(m.cs.at.x - who[0].position.x, m.cs.at.z - who[0].position.z).length() < 1.2, "la cámara está con quien recibe el regalo"); await wait(6.0); check(not m.cine_on, "la cámara vuelve")
+	sane("bañera")
 func p_noche() -> void:
 	m._on_button("day"); await wait(40.0)
 	var s: Array = m.critters.filter(func(c): return c.asleep)

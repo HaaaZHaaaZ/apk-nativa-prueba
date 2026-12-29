@@ -25,6 +25,8 @@ const TRAMP := Vector3(12.2, 0, 11.4)
 const TRAMP_R := 1.25
 const MUD := Vector3(11.0, 0, 18.2)
 const MUD_R := Vector2(2.7, 1.8)
+const BATH := Vector3(4.9, 0, 17.4)          # bañera, junto al barro
+const BATH_R := 1.75
 const HAY := Vector3(-8.6, 0, 19.6)
 const HAY2 := Vector3(-6.9, 0, 20.0)
 const PLAZA := Vector4(0.2, 1.4, 6.0, 9.6)   # x, z, medio ancho, medio largo
@@ -84,6 +86,9 @@ var bow_t := 0.0
 var flies: Array = []
 var butterflies: Array = []
 var day_k := 1.0
+var dusk_event := false       # los fuegos artificiales oscurecen el cielo un rato
+var bath_water: ShaderMaterial
+var bathers := 0
 var t := 0.0
 
 
@@ -121,11 +126,18 @@ func _light() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	# sombras nítidas y suaves: mapa de 4096 en dos tramos (el cercano se lleva casi todo el detalle).
+	# Se ajusta aquí y no en el proyecto para que llegue también por actualización automática.
+	RenderingServer.directional_shadow_atlas_set_size(4096, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.62
+	sun.directional_shadow_blend_splits = false
+	sun.directional_shadow_fade_start = 0.9
 	sun.directional_shadow_max_distance = 62.0
-	sun.shadow_blur = 1.6
-	sun.shadow_bias = 0.08
-	sun.shadow_normal_bias = 2.0
+	sun.shadow_blur = 1.0
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.4
 	add_child(sun)
 	fill = DirectionalLight3D.new()      # contraluz suave: separa a los animales del suelo
 	fill.rotation_degrees = Vector3(-25, 160, 0)
@@ -209,7 +221,7 @@ func _meadow(x: float, z: float) -> bool:
 		return false
 	if Vector2((x - PLAZA.x) / (PLAZA.z + 0.5), (z - PLAZA.y) / (PLAZA.w + 0.5)).length() < 1.0:
 		return false
-	for q in [[POND, POND_R + 0.9], [TRAMP, 1.8], [MUD, 3.3], [HAY, 1.2], [HAY2, 1.2], [TREE, 0.8], [SLIDE, 1.2], [SLIDE + Vector3(0, 0, -2), 1.2], [SLIDE + Vector3(0, 0, 2), 1.3]]:
+	for q in [[POND, POND_R + 0.9], [TRAMP, 1.8], [MUD, 3.3], [BATH, 2.6], [HAY, 1.2], [HAY2, 1.2], [TREE, 0.8], [SLIDE, 1.2], [SLIDE + Vector3(0, 0, -2), 1.2], [SLIDE + Vector3(0, 0, 2), 1.3]]:
 		if Vector2(x - q[0].x, z - q[0].z).length() < q[1]:
 			return false
 	for k in HOMES:
@@ -385,6 +397,30 @@ func _toys() -> void:
 		h.rotation.y = q[1]
 		add_child(h)
 		hays.append({n = h, k = 0.0, v = 0.0})
+	var tub := Toy.make("bath")
+	tub.position = BATH
+	add_child(tub)
+	bath_water = ShaderMaterial.new()
+	bath_water.shader = water.shader
+	bath_water.set_shader_parameter("radius", 1.40)
+	var dm := CylinderMesh.new()
+	dm.top_radius = 1.45
+	dm.bottom_radius = 1.45
+	dm.height = 0.02
+	dm.radial_segments = 40
+	var bw := MeshInstance3D.new()
+	bw.mesh = dm
+	bw.material_override = bath_water
+	bw.position = BATH + Vector3(0, 0.70, 0)
+	bw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bw)
+	var foam := []
+	for i in 26:
+		var a := i * 2.4
+		var r := 1.32 - 0.34 * (i % 3) * 0.5
+		var sc := randf_range(0.13, 0.27)
+		foam.append(Transform3D(Basis.from_scale(Vector3.ONE * sc), BATH + Vector3(cos(a) * r, 0.74, sin(a) * r)))
+	add_child(Toy.scatter("snowball", foam, Toy.material(Color(1.06, 1.06, 1.06))))
 	barn = Toy.make("barn", Color.WHITE, 1.0, true)
 	barn.position = BARN
 	add_child(barn)
@@ -593,7 +629,7 @@ func _contacts() -> void:
 	for k in HOMES:
 		var d: Dictionary = HOMES[k]
 		list.append([d.at, d.hx, d.hz, 0.3, 0.95])
-	list.append_array([[TREE, 0.35, 0.35, 0.35, 0.8], [SLIDE + Vector3(0, 0, -1.9), 0.6, 0.6, 0.3, 0.6], [SLIDE + Vector3(0, 0, 1.6), 0.5, 0.9, 0.3, 0.7], [TRAMP, 1.2, 1.2, 1.2, 0.85], [HAY, 0.5, 0.5, 0.2, 0.9], [HAY2, 0.5, 0.5, 0.2, 0.9], [BARN, 2.2, 1.8, 0.3, 0.95]])
+	list.append_array([[TREE, 0.35, 0.35, 0.35, 0.8], [SLIDE + Vector3(0, 0, -1.9), 0.6, 0.6, 0.3, 0.6], [SLIDE + Vector3(0, 0, 1.6), 0.5, 0.9, 0.3, 0.7], [TRAMP, 1.2, 1.2, 1.2, 0.85], [BATH, 1.55, 1.55, 1.55, 0.9], [HAY, 0.5, 0.5, 0.2, 0.9], [HAY2, 0.5, 0.5, 0.2, 0.9], [BARN, 2.2, 1.8, 0.3, 0.95]])
 	if Toy.xmas:
 		list.append_array([[XTREE, 1.7, 1.7, 1.7, 0.9], [SNOWMAN, 0.7, 0.7, 0.7, 0.85]])
 	for f in [-1.0, 1.0]:
@@ -604,7 +640,7 @@ func _contacts() -> void:
 	contact.transform_format = MultiMesh.TRANSFORM_3D
 	contact.use_custom_data = true
 	contact.mesh = q
-	contact.instance_count = contact_static + 30
+	contact.instance_count = contact_static + 64
 	for i in contact_static:
 		_contact(i, list[i][0], list[i][1], list[i][2], list[i][3], list[i][4])
 	var m := ShaderMaterial.new()
@@ -626,9 +662,11 @@ func _contact(i: int, at: Vector3, hx: float, hz: float, r: float, k: float) -> 
 
 func _contact_step() -> void:
 	var i := contact_static
-	for c: Critter in main.critters:
+	for c: Critter in main.critters + main.extras:
+		if not is_instance_valid(c):
+			continue
 		var r: float = c.def.r * 0.42
-		_contact(i, c.position, r, r, r, 0.0 if c.swim else 0.95 * clampf(1.0 - (c.position.y + c.p.y) * 0.55, 0.0, 1.0))
+		_contact(i, c.position, r, r, r, 0.0 if c.swim or c.floor_y > 0.0 else 0.95 * clampf(1.0 - (c.position.y + c.p.y) * 0.55, 0.0, 1.0))
 		i += 1
 	for b: Node3D in main.balls + main.foods:
 		if i >= contact.instance_count:
@@ -749,6 +787,10 @@ func _bodies() -> void:
 	tp.radius = 1.35
 	tp.height = 0.42
 	add.call(tp, TRAMP + Vector3(0, 0.21, 0))
+	var tb := CylinderShape3D.new()
+	tb.radius = 1.7
+	tb.height = 1.0
+	add.call(tb, BATH + Vector3(0, 0.5, 0))
 	if Toy.xmas:
 		var xt := CylinderShape3D.new()
 		xt.radius = 0.95
@@ -853,6 +895,8 @@ func zone_free(p: Vector3) -> bool:
 			return false
 	if Toy.xmas and (Vector2(p.x - XTREE.x, p.z - XTREE.z).length() < 2.6 or p.distance_to(SNOWMAN) < 1.3):
 		return false
+	if Vector2(p.x - BATH.x, p.z - BATH.z).length() < BATH_R + 0.4:
+		return false
 	return Vector2(p.x - POND.x, p.z - POND.z).length() > POND_R + 0.3 and Vector2(p.x - TRAMP.x, p.z - TRAMP.z).length() > 1.6 \
 		and home_near(p, 0.35) == "" and not (absf(p.x - SLIDE.x) < 0.8 and absf(p.z - SLIDE.z) < 2.9)
 
@@ -904,6 +948,12 @@ func _process(dt: float) -> void:
 	_sky(dt)
 	water.set_shader_parameter("rip", PackedVector4Array(rips))
 	water.set_shader_parameter("now", t)
+	if bathers > 0:
+		if fmod(t, 0.06) < dt:       # ducha
+			var a := randf() * TAU
+			main.fx.shower(BATH + Vector3(cos(a) * 0.32, 3.2, sin(a) * 0.32))
+		if fmod(t, 0.5) < dt:
+			main.fx.foam(BATH + Vector3(randf_range(-1.1, 1.1), 1.0, randf_range(-1.1, 1.1)))
 	# muelle de la cama elástica
 	tramp_v += -tramp_y * 260.0 * dt
 	tramp_v *= exp(-6.0 * dt)
@@ -934,7 +984,7 @@ func _process(dt: float) -> void:
 	_contact_step()
 	if Toy.xmas:
 		_xmas_step(dt)
-	sun.directional_shadow_max_distance = clampf(main.cam_d * 1.55, 48.0, 120.0)
+	sun.directional_shadow_max_distance = clampf(main.cam_d * 1.62 + 2.0, 26.0, 130.0)
 	_tractor(dt)
 	_rain(dt)
 	for c: Node3D in clouds:
@@ -959,7 +1009,7 @@ func _process(dt: float) -> void:
 
 
 func _sky(dt: float) -> void:
-	day_k = move_toward(day_k, 0.0 if main.night else 1.0, dt * 0.42)
+	day_k = move_toward(day_k, 0.0 if main.night else (0.12 if dusk_event else 1.0), dt * 0.42)
 	var k := smoothstep(0.0, 1.0, day_k)
 	var dusk := 1.0 - absf(k * 2.0 - 1.0)
 	var grey := rain_k * k

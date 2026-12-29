@@ -140,6 +140,21 @@ def effects():
     save("sleep", mix(*[(i * .22, musicbox(midi(n), 1.4), .8) for i, n in enumerate([79, 76, 72, 67])]), .42)
     save("wake", mix(*[(i * .13, mallet(midi(n), .9), .9) for i, n in enumerate([67, 72, 76, 79, 84])]), .5)
     save("door", mix((0, bub(180, 330, .16), .7), (.13, mallet(300, .25, .5, 16), .8)), .45)
+    t = T(2.4)      # ovni: silbido ondulante, amable
+    f = 520 + 130 * np.sin(2 * np.pi * 3.2 * t) + 60 * t
+    save("ufo", (np.sin(2 * np.pi * np.cumsum(f) / SR) + .3 * np.sin(4 * np.pi * np.cumsum(f) / SR)) * np.sin(np.pi * t / 2.4) ** .6, .33)
+    ho = [([520, 560, 500], 170, 1.0), ([900, 950], 220, .45)]
+    save("hoho", mix(*[(i * .30, voice(.24, [250, 268, 225], ho, .0, breath=.10, tilt=.9, a=.03, r=.10), 1 - i * .08) for i in range(3)]), .55)
+    save("roar", voice(.75, [330, 520, 470, 300], [([500, 950, 800, 500], 280, 1), ([1500, 2000, 1500], 420, .5)], .03, 9, breath=.10, tilt=.7, r=.25, trem=.25, tr=24), .5)
+    save("crack", mix(*[(d, bp(rng.normal(size=int(.05 * SR)), 1500, 6000) * np.exp(-T(.05) * 90), g) for d, g in ((0, 1), (.05, .6), (.12, .8))]), .4)
+    n = int(1.3 * SR)   # fuego artificial: golpe blando y chisporroteo, sin estruendo
+    ck = np.zeros(n)
+    for _ in range(70):
+        o = int((.10 + rng.random() ** 1.6 * 1.0) * SR)
+        c = bp(rng.normal(size=400), 3000, 9000) * np.exp(-np.arange(400) / 60)
+        ck[o:o + 400] += c * rng.random()
+    save("firework", mix((0, bub(260, 90, .22), 1), (0, bp(rng.normal(size=int(.4 * SR)), 120, 900) * np.exp(-T(.4) * 14), .9), (0, ck * np.exp(-np.arange(n) / SR * 2), .5)), .42)
+    save("scrub", mix(*[(i * .13, bp(rng.normal(size=int(.12 * SR)), 1400, 5200) * np.sin(np.pi * T(.12) / .12), .5 + .2 * (i % 2)) for i in range(7)], *[(rng.random() * .9, bub(700 + rng.random() * 500, 1500 + rng.random() * 700, .05), .5) for _ in range(9)]), .33)
     # nota de marimba: una por flor, el juego la afina en escala pentatónica
     save("note", mallet(midi(72), 1.1), .6)
     # motor de juguete en bucle exacto
