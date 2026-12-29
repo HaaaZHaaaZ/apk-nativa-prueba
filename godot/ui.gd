@@ -7,14 +7,17 @@ extends CanvasLayer
 ## Funciones: set_food, set_progress, set_night, set_muted, set_home, name_card, ripple, open
 
 signal pressed(name: String)
+signal quality_picked(mode: int)
 
 const FONT := preload("res://fonts/Fredoka.ttf")
 const COLORS := {
 	"food": Color("ff7f7a"), "bubbles": Color("58c4f5"), "ball": Color("ffb83d"), "music": Color("b18cf5"), "rain": Color("62cf8d"),
-	"day": Color("5a63c9"), "home": Color("ff9ac0"), "star": Color("fff2c4"), "mute": Color("a9b4c8"), "update": Color("5cc96a"),
+	"day": Color("5a63c9"), "home": Color("ff9ac0"), "star": Color("fff2c4"), "mute": Color("a9b4c8"), "update": Color("5cc96a"), "quality": Color("8f9bd8"),
 }
 
 var root: Control
+var quality: Quality
+var panel: Control             # ajustes de imagen (para mayores)
 var dock: Control
 var btn := {}
 var star: Control
@@ -51,6 +54,7 @@ func _ready() -> void:
 	_button("home", 84.0)
 	_button("mute", 60.0)
 	_button("update", 60.0)
+	_button("quality", 60.0)
 	star = _button("star", 104.0)
 	star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	star.material.set_shader_parameter("progress", 0.0)
@@ -91,7 +95,7 @@ func _button(n: String, s: float) -> Control:
 	b.material = m
 	var ic := TextureRect.new()
 	ic.name = "icon"
-	ic.texture = _icon({"day": "moon", "mute": "speaker"}.merged({"rain": "snow"} if Toy.xmas else {}).get(n, n)) if n != "food" else null
+	ic.texture = _icon({"day": "moon", "mute": "speaker", "quality": "gear"}.merged({"rain": "snow"} if Toy.xmas else {}).get(n, n)) if n != "food" else null
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.size = b.size * 0.74
@@ -114,7 +118,9 @@ func _touch(e: InputEvent, n: String) -> void:
 	b.down = e.pressed
 	if e.pressed:
 		b.v = 9.0
-	if n in ["mute", "update"]:            # solo para mayores: mantener pulsado
+	if n in ["mute", "update", "quality"]:            # solo para mayores: mantener pulsado
+		if n == "quality" and not e.pressed and hold >= 0.0:
+			name_card("MANTÉN PULSADO", 1.6)
 		hold = 0.0 if e.pressed else -1.0
 		hold_name = n
 	elif e.pressed:
@@ -139,7 +145,10 @@ func _layout() -> void:
 	_put("day", Vector2(size.x - 62.0 * k_ui, y + 50.0 * k_ui))
 	_put("home", Vector2(size.x - 62.0 * k_ui, y + 152.0 * k_ui))
 	_put("mute", Vector2(size.x - 150.0 * k_ui, y + 40.0 * k_ui))
-	_put("update", Vector2(size.x - 222.0 * k_ui, y + 40.0 * k_ui))
+	_put("quality", Vector2(size.x - 222.0 * k_ui, y + 40.0 * k_ui))
+	_put("update", Vector2(size.x - 294.0 * k_ui, y + 40.0 * k_ui))
+	if panel:
+		open_panel()
 	card.size = Vector2(size.x, 100)
 	card.position = Vector2(0, y + (112.0 if not wide else 20.0))
 	card.pivot_offset = card.size / 2.0
@@ -280,6 +289,107 @@ func set_home(on: bool) -> void:
 ## Durante un plano de cine se recogen los botones; vuelven al terminar o al deslizar el dedo.
 func set_cine(on: bool) -> void:
 	cine = on
+
+
+# ===================================================================== calidad de imagen (mayores)
+
+func _box(c: Color, radius: int, border := 0, bc := Color.WHITE) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = c
+	b.set_corner_radius_all(radius)
+	b.corner_detail = 12
+	b.anti_aliasing = true
+	b.set_border_width_all(border)
+	b.border_color = bc
+	return b
+
+
+func _text(at: Control, s: String, px: int, c: Color, r: Rect2, center := false) -> Label:
+	var l := Label.new()
+	l.text = s
+	l.add_theme_font_override("font", _bold(600))
+	l.add_theme_font_size_override("font_size", px)
+	l.add_theme_color_override("font_color", c)
+	l.position = r.position
+	l.size = r.size
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if center else HORIZONTAL_ALIGNMENT_LEFT
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if center else TextServer.AUTOWRAP_OFF
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	at.add_child(l)
+	return l
+
+
+func _row(at: Control, r: Rect2, sb: StyleBoxFlat, fn: Callable) -> Panel:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", sb)
+	p.position = r.position
+	p.size = r.size
+	at.add_child(p)
+	p.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventScreenTouch:
+			p.modulate = Color(0.88, 0.88, 0.94) if e.pressed else Color.WHITE
+			if not e.pressed and Rect2(Vector2.ZERO, p.size).has_point(e.position):
+				fn.call_deferred()
+			root.accept_event())
+	return p
+
+
+func open_panel() -> void:
+	close_panel()
+	panel = ColorRect.new()
+	panel.color = Color(0.16, 0.10, 0.25, 0.55)
+	panel.size = size
+	panel.gui_input.connect(func(_e: InputEvent) -> void: root.accept_event())
+	root.add_child(panel)
+	var old: bool = int(Engine.get_meta("shell_build", 0)) < 18
+	var note := "Gráficos avanzados activados (Vulkan)"
+	if not quality.vulkan:
+		note = "Hay gráficos mejores: instala la app nueva" if old else "Tu móvil usa los gráficos compatibles (OpenGL)"
+	var more: bool = not quality.vulkan and old
+	var w := 620.0
+	var h := 846.0 + (88.0 if more else 0.0)
+	var k := minf(minf(size.x / (w + 40.0), size.y / (h + 40.0)), 1.6)
+	var box := Panel.new()
+	box.add_theme_stylebox_override("panel", _box(Color("fffaf2"), 44, 8, Color.WHITE))
+	box.size = Vector2(w, h)
+	box.scale = Vector2.ONE * k
+	box.position = (size - box.size * k) / 2.0
+	panel.add_child(box)
+	_text(box, "Calidad de imagen", 46, Color("5a3b6b"), Rect2(40, 26, 480, 70))
+	var x := _row(box, Rect2(w - 100, 26, 70, 70), _box(Color("ff7f9a"), 35), close_panel)
+	_text(x, "×", 50, Color.WHITE, Rect2(0, -4, 70, 70), true)
+	for i in Quality.NAMES.size():
+		var on := quality.mode == i
+		var p := _row(box, Rect2(30, 118 + i * 116, w - 60, 102), _box(Color("ffe9b8") if on else Color("f1ecf8"), 28, 6, Color("ffb52e") if on else Color("f1ecf8")), func() -> void:
+			quality_picked.emit(i)
+			Sfx.ui("pop_bubble", 0.7)
+			open_panel())
+		_text(p, Quality.NAMES[i], 36, Color("4b3560"), Rect2(28, 10, 320, 48))
+		var s: String = Quality.NOTES[i]
+		if i == Quality.AUTO and on:
+			s = "Ahora mismo: " + Quality.NAMES[quality.level].to_lower()
+		elif i == Quality.ULTRA and not quality.vulkan:
+			s = "Sombras más suaves"
+		_text(p, s, 25, Color("8a7a9c"), Rect2(28, 54, 440, 38))
+		for j in i:                       # puntos: a más puntos, más calidad
+			var d := Panel.new()
+			d.add_theme_stylebox_override("panel", _box(Color("ffb52e") if on else Color("b9aacb"), 9))
+			d.size = Vector2(18, 18)
+			d.position = Vector2(p.size.x - 40 - (i - 1 - j) * 26, 42)
+			d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			p.add_child(d)
+	_text(box, note, 24, Color("6d5c80"), Rect2(30, 706, w - 60, 44), true)
+	if more:
+		var g := _row(box, Rect2(110, 754, w - 220, 76), _box(Color("5cc96a"), 38), func() -> void: OS.shell_open(Updater.APK))
+		_text(g, "Descargar app nueva", 30, Color.WHITE, Rect2(Vector2.ZERO, g.size), true)
+	_text(box, "Versión %s · %d fps" % [Engine.get_meta("version", ""), int(Engine.get_frames_per_second())], 22, Color("a99bb8"), Rect2(30, h - 74, w - 60, 40), true)
+
+
+func close_panel() -> void:
+	if panel:
+		panel.queue_free()
+		panel = null
 
 
 func name_card(n: String, sec := 2.6) -> void:

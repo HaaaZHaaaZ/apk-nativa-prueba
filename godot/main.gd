@@ -13,6 +13,7 @@ var FOODS := ["apple", "carrot", "corn"]
 var playable := false
 var extras: Array = []        # figurantes de los eventos (para sus sombras de contacto)
 var events: FarmEvents
+var quality: Quality
 
 # plano cinematográfico: una función que devuelve {at, d, yaw, pitch}. cine_k mezcla con la cámara normal
 var cine_fn := Callable()
@@ -99,8 +100,17 @@ func _ready() -> void:
 	world.guests()
 	for i in 2:
 		add_ball(Vector3(-1.0 + i * 2.4, 0.6, 3.4 - i))
+	quality = Quality.new()
+	quality.main = self
+	quality.frozen = shot != "" or opts.has("test")
+	quality.mode = int(opts.get("q", str(Quality.HIGH if quality.frozen else Quality.AUTO)))
+	add_child(quality)
 	ui = Ui.new()
 	add_child(ui)
+	ui.quality = quality
+	ui.quality_picked.connect(func(m: int) -> void:
+		quality.set_mode(m)
+		_save())
 	ui.pressed.connect(_on_button)
 	get_viewport().size_changed.connect(_fit_camera)
 	_fit_camera()
@@ -155,6 +165,7 @@ func _demo(what: String) -> void:
 				for i in 5:
 					critters[[0, 5, 6, 12, 13][i]].wear(HATS[i])
 			"upd": ui.set_update("")
+			"panel": ui.open_panel()
 			"tractor", "tree", "barn", "hay0", "slide", "xtree", "snowman", "bath": _toy(w)
 			"dirty":
 				for i in [0, 1, 4, 5]:
@@ -593,7 +604,7 @@ func _physics_process(dt: float) -> void:
 # ===================================================================== dedos
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not playable:
+	if not playable or ui.panel != null:
 		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
@@ -955,6 +966,8 @@ func _on_button(n: String) -> void:
 				OS.shell_open(ui.update_url)
 			else:
 				get_tree().quit()
+		"quality":
+			ui.open_panel()
 		"mute":
 			sfx.set_muted(not sfx.muted)
 			ui.set_muted(sfx.muted)
@@ -1099,6 +1112,7 @@ func _save() -> void:
 	var f := ConfigFile.new()
 	f.set_value("farm", "stars", stars)
 	f.set_value("farm", "muted", sfx.muted)
+	f.set_value("farm", "quality", quality.mode)
 	f.set_value("farm", "hats", critters.map(func(c: Critter) -> String: return "" if c.festive else c.hat))
 	f.save("user://granja.cfg")
 
@@ -1111,6 +1125,7 @@ func _load() -> void:
 	ui.set_progress(float(stars % GIFT_EVERY) / GIFT_EVERY, true)
 	sfx.set_muted(f.get_value("farm", "muted", false))
 	ui.set_muted(sfx.muted)
+	quality.set_mode(f.get_value("farm", "quality", Quality.AUTO))
 	var h: Array = f.get_value("farm", "hats", [])
 	for i in mini(h.size(), critters.size()):
 		if h[i] in HATS:
@@ -1225,7 +1240,6 @@ func _process(dt: float) -> void:
 				f.obj.linear_velocity = (g - f.obj.position) * 11.0
 	if started:
 		_hints(dt)
-	_quality(dt)
 	if shot != "":
 		get_viewport().disable_3d = t < shot_at - 0.25   # en capturas solo se dibuja el final
 	if shot != "" and t >= shot_at:
@@ -1244,37 +1258,13 @@ func _hints(dt: float) -> void:
 			director._s_greet([l.pick_random()])
 
 
-## Ajusta la resolución 3D para que vaya fluido en móviles modestos.
-var _ft := 0.0
-var _fn := 0
-var _low_shadow := false
-
-func _quality(_dt: float) -> void:
-	_ft += get_process_delta_time()
-	_fn += 1
-	if _ft < 2.5:
-		return
-	var fps := _fn / _ft
-	_ft = 0.0
-	_fn = 0
-	if shot != "" or opts.has("test"):
-		return
-	var vp := get_viewport()
-	if fps < 42.0 and vp.scaling_3d_scale > 0.55:
-		vp.scaling_3d_scale = maxf(0.55, vp.scaling_3d_scale - 0.12)
-	elif fps < 40.0 and not _low_shadow:
-		_low_shadow = true
-		RenderingServer.directional_shadow_atlas_set_size(2048, true)
-	elif fps < 34.0 and vp.msaa_3d != Viewport.MSAA_DISABLED:
-		vp.msaa_3d = Viewport.MSAA_DISABLED
-	elif fps < 28.0 and world.sun.shadow_enabled:
-		world.sun.shadow_enabled = false
-
-
 var _back := -9.0
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:   # «atrás» dos veces seguidas para salir
+		if ui and ui.panel:
+			ui.close_panel()
+			return
 		if t - _back < 2.0:
 			_save()
 			get_tree().quit()

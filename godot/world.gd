@@ -38,6 +38,8 @@ const SCALE_C: Array[int] = [0, 2, 4, 7, 9, 12, 14, 16]
 
 var main
 var env: Environment
+var sun_k := 1.0               # calibrado de luces por modo gráfico (quality.gd)
+var amb_k := 1.0
 var sky: ShaderMaterial
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -126,11 +128,7 @@ func _light() -> void:
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	# sombras nítidas y suaves: mapa de 4096 en dos tramos (el cercano se lleva casi todo el detalle).
-	# Se ajusta aquí y no en el proyecto para que llegue también por actualización automática.
-	RenderingServer.directional_shadow_atlas_set_size(4096, true)
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# sombras nítidas y suaves: el tramo cercano se lleva casi todo el detalle (tamaño y filtro: quality.gd)
 	sun.directional_shadow_split_1 = 0.62
 	sun.directional_shadow_blend_splits = false
 	sun.directional_shadow_fade_start = 0.9
@@ -1029,6 +1027,9 @@ func _sky(dt: float) -> void:
 		env.ambient_light_color = env.ambient_light_color.lerp(Color("8f97c4"), 0.8 * (1.0 - k))
 		env.ambient_light_energy *= lerpf(0.72, 1.0, k)
 		sun.light_energy *= 0.94
+	sun.light_energy *= sun_k
+	fill.light_energy *= sun_k
+	env.ambient_light_energy *= amb_k
 	sky.set_shader_parameter("top", top)
 	sky.set_shader_parameter("hor", hor)
 	sky.set_shader_parameter("night", 1.0 - k)

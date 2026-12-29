@@ -91,6 +91,25 @@ func p_dedos() -> void:
 	finger(0, Vector2(300, 650), true); finger(1, Vector2(430, 650), true); move(0, Vector2(330, 650)); move(1, Vector2(400, 650)); move(0, Vector2(345, 650)); check(m.zoom > 1.05, "pellizco aleja %.2f" % m.zoom); finger(0, Vector2.ZERO, false); finger(1, Vector2.ZERO, false)
 	m.zoom = 1.0; await press("home"); check(m.zoom > 1.3, "botón casa: ver toda la granja"); await wait(1.0); await press("home"); check(is_equal_approx(m.zoom, 1.0), "botón casa: volver")
 	sane("dedos")
+func p_calidad() -> void:
+	var b: Control = m.ui.btn.quality.n; var p := b.global_position + b.size / 2.0
+	await tap(p); await wait(0.3); check(m.ui.panel == null, "un toque corto no abre los ajustes")
+	finger(0, p, true); await wait(1.2); finger(0, p, false); await wait(0.2); check(m.ui.panel != null, "mantener pulsado abre los ajustes")
+	for i in [1, 2, 3, 4, 0]:
+		var row: Control = m.ui.panel.get_child(0).get_child(2 + i)
+		await tap(row.get_global_transform() * (row.size / 2.0)); await wait(0.2)
+		var want: int = i if i > 0 else m.quality.top()
+		check(m.quality.mode == i and m.quality.level == want, "elegir calidad %d (modo %d, nivel %d)" % [i, m.quality.mode, m.quality.level])
+		check(is_equal_approx(get_viewport().scaling_3d_scale, Quality.LEVELS[want][0]), "resolución del nivel %d" % want)
+		check(m.ui.panel != null, "el panel sigue abierto")
+	var v: Vector3 = m.view; finger(0, Vector2(360, 1240), true); move(0, Vector2(360, 900)); await wait(0.2); finger(0, Vector2(360, 900), false)
+	check(m.view.distance_to(v) < 0.01, "con el panel abierto no se mueve la granja")
+	var x: Control = m.ui.panel.get_child(0).get_child(1); await tap(x.get_global_transform() * (x.size / 2.0)); await wait(0.2); check(m.ui.panel == null, "la X cierra")
+	m.quality.frozen = false; m.quality.set_mode(Quality.AUTO); var top: int = m.quality.level
+	for i in 60: m.quality._process(0.1)
+	check(m.quality.level == top - 1, "automática baja un nivel si va lento"); m.quality.set_mode(Quality.HIGH)
+	for i in 120: m.quality._process(0.1)
+	check(m.quality.level == Quality.HIGH, "la elegida a mano no baja sola"); m.quality.frozen = true
 func p_arrastre() -> void:
 	var W = m.world
 	var small := {}

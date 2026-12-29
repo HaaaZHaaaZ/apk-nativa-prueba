@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.0 (Godot 3D, rama godot-3d) - 2026-12-29
+
+- **Graficos avanzados con Vulkan** (renderizador «Mobile» de Godot): luz mas suave, resplandor en bombillas y fuegos, cielos sin franjas y fondo desenfocado en los planos de camara. Necesita instalar el APK 2.6.0 una vez; si el movil no tiene Vulkan, la app usa OpenGL sola.
+- **Calidad de imagen a elegir**: Automatica, Baja, Media, Alta y Ultra. Se abre manteniendo pulsado el engranaje y se recuerda. Automatica baja de nivel sola si el juego va lento.
+- El contenido es el mismo para los dos modos: el APK anterior tambien recibe el selector por actualizacion automatica.
+- Sombras de contacto, nieve, barro y luces calibrados para que los colores sean iguales en los dos modos.
+
 ## 2.5.0 (Godot 3D, rama godot-3d) - 2026-12-29
 
 - **Eventos en la granja**: cada minuto mas o menos pasa algo especial y la camara va a verlo: un ovni simpatico, un globo que reparte merienda, un huevo gigante con un dinosaurio, un desfile de pinguinos, una bola gigante, fuegos artificiales y (en Navidad) Papa Noel con sus renos. Deslizar el dedo devuelve la camara al nino.

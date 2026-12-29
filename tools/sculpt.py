@@ -1630,6 +1630,17 @@ def icon_update():
 
 
 @model
+def icon_gear():
+    m = Model("icon_gear", 0.03)
+    w = hexc("#ffffff", .5)
+    for i in range(8):
+        t = i * math.pi / 4
+        m.cap((math.cos(t) * .34, math.sin(t) * .34, 0), (math.cos(t) * .52, math.sin(t) * .52, 0), .11, w, k=.03)
+    m.tor((0, 0, 0), .32, .12, w, k=.03, R=rot(90))
+    return m
+
+
+@model
 def icon_speaker():
     m = Model("icon_speaker", 0.03)
     w = hexc("#ffffff", .4)
