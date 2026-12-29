@@ -11,7 +11,7 @@ func _ready() -> void:
 	var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-42, -28, 0); s.light_energy = 1.5; vp.add_child(s)
 	cam = Camera3D.new(); cam.fov = 24; vp.add_child(cam)
 	for q in [["apple", "apple", Vector3(0.25, 0.5, 0)], ["carrot", "carrot", Vector3(0.9, 2.2, 0.35)], ["corn", "corn", Vector3(0.9, 0.7, 0.3)], ["note", "music", Vector3(0, 0.35, 0)],
-			["icon_rain", "rain", Vector3(0.1, 0.2, 0)], ["icon_moon", "moon", Vector3(0, 0.25, 0)], ["icon_sun", "sun", Vector3.ZERO], ["house", "home", Vector3(0.35, 0.55, 0)], ["star", "star", Vector3(0, 0.3, 0)], ["icon_speaker", "speaker", Vector3.ZERO], ["icon_update", "update", Vector3.ZERO]]:
+			["icon_rain", "rain", Vector3(0.1, 0.2, 0)], ["icon_moon", "moon", Vector3(0, 0.25, 0)], ["icon_sun", "sun", Vector3.ZERO], ["house", "home", Vector3(0.35, 0.55, 0)], ["star", "star", Vector3(0, 0.3, 0)], ["icon_speaker", "speaker", Vector3.ZERO], ["icon_update", "update", Vector3.ZERO], ["cookie", "cookie", Vector3(1.35, 0, 0)], ["icon_snow", "snow", Vector3(0, 0.3, 0)]]:
 		await snap(Toy.make(q[0]), q[2], q[1])
 	var ball := MeshInstance3D.new(); ball.mesh = SphereMesh.new(); var m := ShaderMaterial.new(); m.shader = load("res://shaders/ball.gdshader"); ball.material_override = m
 	await snap(ball, Vector3(0.75, 0.5, 0.35), "ball")
@@ -36,6 +36,17 @@ func _ready() -> void:
 		for i in 6: await get_tree().process_frame
 		vp.get_texture().get_image().save_png("res://icon.png" if not fg else "res://icon_foreground.png")
 		pg.queue_free(); await get_tree().process_frame
+	env.background_mode = Environment.BG_CLEAR_COLOR; vp.transparent_bg = true; vp.size = Vector2i(640, 640)
+	for hat in ["flower", "santa"]:
+		var mg := Node3D.new(); var mp := Toy.make("pig"); mg.add_child(mp)
+		var hh := Toy.make("hat_" + hat, Color.WHITE, 1.35 if hat == "flower" else 1.9); hh.position = Vector3(0, 1.40, 0.42); mg.add_child(hh)
+		var ms := Toy.skeleton(mp); ms.set_bone_pose_scale(ms.find_bone("mouth"), Vector3(0.9, 0.7, 1))
+		vp.add_child(mg); mg.rotation = Vector3(0.05, 0.42, 0); cam.look_at_from_position(Vector3(0, 1.1, 7.6), Vector3(0.06, 0.96, 0)); cam.fov = 18
+		for i in 6: await get_tree().process_frame
+		var im := vp.get_texture().get_image(); var ur := im.get_used_rect(); im = im.get_region(ur)
+		var sq := maxi(ur.size.x, ur.size.y); var o := Image.create(sq, sq, false, Image.FORMAT_RGBA8); o.blit_rect(im, Rect2i(Vector2i.ZERO, im.get_size()), Vector2i((sq - ur.size.x) / 2, sq - ur.size.y))
+		o.resize(512, 512, Image.INTERPOLATE_LANCZOS); o.save_png("res://icons/mascot%s.png" % ("" if hat == "flower" else "_xmas"))
+		mg.queue_free(); await get_tree().process_frame
 	var bg := Image.create(432, 432, false, Image.FORMAT_RGB8); bg.fill(Color("8fdcff")); bg.save_png("res://icon_background.png")
 	get_tree().quit()
 func snap(n: Node3D, r: Vector3, name: String) -> void:

@@ -54,7 +54,6 @@ func _ready() -> void:
 	star.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	star.material.set_shader_parameter("progress", 0.0)
 	star.material.set_shader_parameter("round_k", 1.0)
-	set_food(0)
 	card = Label.new()
 	card.add_theme_font_override("font", _bold(700))
 	card.add_theme_font_size_override("font_size", 74)
@@ -91,7 +90,7 @@ func _button(n: String, s: float) -> Control:
 	b.material = m
 	var ic := TextureRect.new()
 	ic.name = "icon"
-	ic.texture = _icon({"day": "moon", "mute": "speaker"}.get(n, n)) if n != "food" else null
+	ic.texture = _icon({"day": "moon", "mute": "speaker"}.merged({"rain": "snow"} if Toy.xmas else {}).get(n, n)) if n != "food" else null
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.size = b.size * 0.74
@@ -168,6 +167,8 @@ func _title() -> void:
 	title = Control.new()
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(title)
+	if Toy.xmas:
+		_greeting()
 	var pal := [Color("ff6f91"), Color("ffb02e"), Color("5cc96a"), Color("4db4ff"), Color("a57cf0")]
 	var idx := 0
 	for row in [["Cerdito", 118, -70.0], ["Juguetón", 118, 62.0]]:
@@ -204,6 +205,24 @@ func _title() -> void:
 			idx += 1
 
 
+func _greeting() -> void:
+	var l := Label.new()
+	l.text = "¡Feliz Navidad!"
+	l.add_theme_font_override("font", _bold(700))
+	l.add_theme_font_size_override("font_size", 54)
+	l.add_theme_color_override("font_color", Color("ff4058"))
+	l.add_theme_color_override("font_outline_color", Color.WHITE)
+	l.add_theme_constant_override("outline_size", 22)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size = Vector2(700, 80)
+	l.pivot_offset = l.size / 2.0
+	l.position = Vector2(-350, 128)
+	l.set_meta("y", 128.0)
+	l.set_meta("i", 20)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_child(l)
+
+
 func open(now: bool) -> void:
 	if now:
 		title.queue_free()
@@ -225,8 +244,8 @@ func open(now: bool) -> void:
 
 # ===================================================================== lo que llama main.gd
 
-func set_food(i: int) -> void:
-	btn.food.ic.texture = _icon(["apple", "carrot", "corn"][i])
+func set_food(kind: String) -> void:
+	btn.food.ic.texture = _icon(kind)
 	btn.food.v = 5.0
 
 

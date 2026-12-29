@@ -3,25 +3,29 @@ class_name Toy
 
 static var _shader: Shader
 static var _mats := {}
+static var xmas := false      # tema navideño (lo decide splash.gd por la fecha)
 
 
-static func material(tint := Color.WHITE, shared := true) -> ShaderMaterial:
+static func material(tint := Color.WHITE, shared := true, snowy := false) -> ShaderMaterial:
 	if _shader == null:
 		_shader = load("res://shaders/toy.gdshader")
-	if shared and _mats.has(tint):
-		return _mats[tint]
+	var key := [tint, snowy]
+	if shared and _mats.has(key):
+		return _mats[key]
 	var m := ShaderMaterial.new()
 	m.shader = _shader
 	m.set_shader_parameter("tint", tint)
+	if snowy and xmas:
+		m.set_shader_parameter("snow", 1.0)
 	if shared:
-		_mats[tint] = m
+		_mats[key] = m
 	return m
 
 
-static func make(name: String, tint := Color.WHITE, scl := 1.0) -> Node3D:
+static func make(name: String, tint := Color.WHITE, scl := 1.0, snowy := false) -> Node3D:
 	var n: Node3D = (load("res://models/%s.glb" % name) as PackedScene).instantiate()
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
-		mi.material_override = material(tint)
+		mi.material_override = material(tint, true, snowy)
 	n.scale = Vector3.ONE * scl
 	return n
 
@@ -37,18 +41,33 @@ static func skeleton(n: Node3D) -> Skeleton3D:
 	return n.find_children("*", "Skeleton3D", true, false)[0]
 
 
-## Muchas copias en un solo dibujo (hierba, flores, valla...).
-static func scatter(name: String, xf: Array, mat: Material, colors := []) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = not colors.is_empty()
-	mm.mesh = mesh(name)
-	mm.instance_count = xf.size()
+## Muchas copias en pocos dibujos (hierba, flores, valla...). Se reparten en parcelas para que
+## la cámara solo dibuje las que ve.
+static func scatter(name: String, xf: Array, mat: Material, colors := [], shadows := true, cell := 13.0) -> Node3D:
+	var root := Node3D.new()
+	var ms := mesh(name)
+	var lots := {}
 	for i in xf.size():
-		mm.set_instance_transform(i, xf[i])
-		if mm.use_colors:
-			mm.set_instance_color(i, colors[i])
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = mat
-	return mi
+		var o: Vector3 = xf[i].origin
+		var k := Vector2i(floori(o.x / cell), floori(o.z / cell))
+		if not lots.has(k):
+			lots[k] = []
+		lots[k].append(i)
+	for k in lots:
+		var ids: Array = lots[k]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = not colors.is_empty()
+		mm.mesh = ms
+		mm.instance_count = ids.size()
+		for j in ids.size():
+			mm.set_instance_transform(j, xf[ids[j]])
+			if mm.use_colors:
+				mm.set_instance_color(j, colors[ids[j]])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = mat
+		if not shadows:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	return root

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.4.0 (Godot 3D, rama godot-3d) - 2026-12-29
+
+- **Tema de Navidad** (del 1 de diciembre al 8 de enero, se pone y se quita solo): nieve, abeto gigante con luces y regalos, muñeco de nieve, guirnaldas en casas y valla, coronas, bastones de caramelo, trineo, gorros y cuernos de reno, galletas de jengibre y estanque convertido en pista de patinaje. El boton de lluvia hace nevar y deja un muñequito.
+- Villancicos de dominio publico con arreglo propio: «Jingle Bells» y «Deck the Halls» de dia, «Noche de paz» de noche.
+- **Oclusion ambiental**: calculada en cada modelo al esculpirlo y sombras de contacto en el suelo bajo casas, juguetes, animales y pelotas. No cuesta rendimiento en el movil.
+- **Mejor iluminacion**: luz de cielo y rebote del suelo en todos los materiales.
+- **Corral el doble de grande** (35 x 45).
+- **Pantalla de inicio** con la mascota y el numero de version mientras se construye la granja.
+- El paisaje se reparte en parcelas: solo se dibuja lo que se ve.
+
 ## 2.3.0 (Godot 3D, rama godot-3d) - 2026-12-29
 
 - **Actualizacion automatica**: la app mira sola si hay version nueva, descarga el contenido (unos 9 MB) y lo estrena la proxima vez que se abre, sin instalar nada. Las actualizaciones van firmadas; si una sale defectuosa, la app la descarta y vuelve a la version del APK.

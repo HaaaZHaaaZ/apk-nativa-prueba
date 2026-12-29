@@ -137,6 +137,8 @@ func pop(b: Dictionary) -> void:
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
+	if main.camera == null:
+		return
 	var cam: Camera3D = main.camera
 	for i in range(items.size() - 1, -1, -1):
 		var e: Dictionary = items[i]

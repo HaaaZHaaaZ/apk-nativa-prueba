@@ -214,7 +214,65 @@ def music():
     loop(N, 24, 66, "music_night", .42)
 
 
+def xmas():
+    """Arreglos propios de melodías de dominio público: «Jingle Bells» (J. Pierpont, 1857),
+    «Deck the Halls» (tradicional galesa) y, de noche, «Noche de paz» (F. X. Gruber, 1818)."""
+    def bells(_):
+        t = T(.16)
+        return sum(np.sin(2 * np.pi * f * t + i) for i, f in enumerate((5200, 6130, 7040, 8210))) * np.exp(-t * 30) * np.minimum(1, t / .002)
+
+    def bass(m):
+        t = T(.45)
+        return (np.sin(2 * np.pi * midi(m) * t) + .3 * np.sin(4 * np.pi * midi(m) * t)) * np.exp(-t * 6) * np.minimum(1, t / .006)
+    Me = lambda m: mallet(midi(m), 1.0, .30, 4.2) + .5 * musicbox(midi(m + 12), 1.0)
+    P = lambda m: pluck(midi(m), .5)
+    ch = {"C": (48, [60, 64, 67]), "F": (41, [60, 65, 69]), "G": (43, [59, 62, 67]), "D": (50, [62, 66, 69]), "Am": (45, [60, 64, 69])}
+    N = []
+
+    def back(b0, prog):
+        for i, c in enumerate(prog):
+            r, tr = ch[c]
+            b = b0 + i * 4
+            N.extend([(b, bass, r, .55), (b + 2, bass, r + 7, .42)])
+            for o in (1, 3):
+                N.extend((b + o, P, n, .16) for n in tr)
+            N.extend((b + k * .5, bells, 0, .060 if k % 2 == 0 else .032) for k in range(8))
+    E, D, C, G, F, A, B, G5, F5 = 76, 74, 72, 67, 77, 69, 71, 79, 77
+    # estribillo (16 compases)
+    mel = [(0, E), (1, E), (2, E), (4, E), (5, E), (6, E), (8, E), (9, G5), (10, C), (11.5, D), (12, E), (16, F5), (17, F5), (18, F5), (19.5, F5), (20, F5), (21, E), (22, E), (23, E), (23.5, E),
+           (24, E), (25, D), (26, D), (27, E), (28, D), (30, G5), (32, E), (33, E), (34, E), (36, E), (37, E), (38, E), (40, E), (41, G5), (42, C), (43.5, D), (44, E),
+           (48, F5), (49, F5), (50, F5), (51.5, F5), (52, F5), (53, E), (54, E), (55, E), (55.5, E), (56, G5), (57, G5), (58, F5), (59, D), (60, C)]
+    back(0, ["C", "C", "C", "C", "F", "C", "D", "G", "C", "C", "C", "C", "F", "C", "G", "C"])
+    # Deck the Halls (16 compases)
+    o = 64
+    fa = [(8, D), (8.5, E), (9, F5), (9.5, D), (10, E), (11.5, D), (12, C), (13, B), (14, C)]
+    ph = [(0, G5), (1.5, F5), (2, E), (3, D), (4, C), (5, D), (6, E), (7, C)] + fa
+    mel += [(o + b, n) for b, n in ph] + [(o + 16 + b, n) for b, n in ph]
+    mel += [(o + 32 + b, n) for b, n in [(0, D), (1.5, E), (2, F5), (3, D), (4, E), (5.5, F5), (6, G5), (7, D), (8, E), (8.5, 78), (9, G5), (10, 81), (10.5, 83), (11, 84), (12, 83), (13, 81), (14, G5)]]
+    mel += [(o + 48 + b, n) for b, n in [(0, G5), (1.5, F5), (2, E), (3, D), (4, C), (5, D), (6, E), (7, C), (8, 81), (8.5, 81), (9, 81), (9.5, 81), (10, G5), (11.5, F5), (12, E), (13, D), (14, C)]]
+    back(o, ["C", "C", "G", "C", "C", "C", "G", "C", "G", "C", "D", "G", "C", "C", "F", "C"])
+    N.extend((b, Me, n, .46) for b, n in mel)
+    loop(N, 128, 176, "music_xmas", .5)
+
+    Bx = lambda m: musicbox(midi(m), 2.8)
+
+    def pad(m):
+        t = T(3.4)
+        return np.sin(2 * np.pi * midi(m) * t) * np.sin(np.pi * t / 3.4) ** 1.5
+    N = []
+    for i, c in enumerate(["C", "C", "C", "C", "G", "G", "C", "C", "F", "F", "C", "C", "F", "F", "C", "C", "G", "G", "C", "C", "C", "G", "C", "C"]):
+        r, tr = ch[c]
+        N += [(i * 3, pad, r + 12, .22)] + [(i * 3 + k, Bx, n, .13) for k, n in enumerate(tr)] + [(i * 3, pad, n, .09) for n in tr]
+    s = [(0, 67), (1.5, 69), (2, 67), (3, 64), (6, 67), (7.5, 69), (8, 67), (9, 64), (12, 74), (14, 74), (15, 71), (18, 72), (20, 72), (21, 67),
+         (24, 69), (26, 69), (27, 72), (28.5, 71), (29, 69), (30, 67), (31.5, 69), (32, 67), (33, 64), (36, 69), (38, 69), (39, 72), (40.5, 71), (41, 69), (42, 67), (43.5, 69), (44, 67), (45, 64),
+         (48, 74), (50, 74), (51, 77), (52.5, 74), (53, 71), (54, 72), (57, 76), (60, 72), (61, 67), (62, 64), (63, 67), (64.5, 65), (65, 62), (66, 60)]
+    N += [(b, Bx, n + 12, .42) for b, n in s]
+    loop(N, 72, 84, "music_xmas_night", .42)
+    save("jingle", mix(*[(i * .09, bells(0), .8 - (i % 2) * .3) for i in range(8)], (0, musicbox(midi(88), 1.0), .8), (.18, musicbox(midi(91), 1.0), .8), (.36, musicbox(midi(96), 1.2), .9)), .42)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     effects()
     music()
+    xmas()

@@ -6,8 +6,11 @@ extends Node3D
 
 const BPS := 112.0 / 60.0
 const GIFT_EVERY := 14
-const HATS := ["party", "crown", "flower", "bow", "top"]
-const FOODS := ["apple", "carrot", "corn"]
+signal loaded                 # el mundo está construido: la pantalla de inicio puede irse
+
+var HATS := ["party", "crown", "flower", "bow", "top"]
+var FOODS := ["apple", "carrot", "corn"]
+var playable := false
 
 var world: World
 var fx: Fx
@@ -59,6 +62,10 @@ func _ready() -> void:
 	shot_at = float(opts.get("at", "3"))
 	get_tree().quit_on_go_back = false
 	Engine.max_fps = 60
+	if Toy.xmas:
+		HATS.append_array(["santa", "antlers"])
+		FOODS = ["cookie", "apple", "carrot", "corn"]
+		ROUND.append_array([[World.XTREE, 1.9], [World.SNOWMAN, 0.75]])
 	sfx = Sfx.new()
 	add_child(sfx)
 	fx = Fx.new()
@@ -67,12 +74,12 @@ func _ready() -> void:
 	world = World.new()
 	world.main = self
 	add_child(world)
-	world.build()
 	camera = Camera3D.new()
 	camera.fov = 34.0
-	camera.far = 170.0
+	camera.far = 260.0
 	add_child(camera)
 	camera.make_current()
+	await world.build()
 	director = Director.new()
 	director.main = self
 	add_child(director)
@@ -86,6 +93,14 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_camera)
 	_fit_camera()
 	_load()
+	ui.set_food(FOODS[0])
+	if Toy.xmas:
+		for i in critters.size():
+			if critters[i].hat == "":
+				critters[i].wear("santa" if i % 2 == 0 else "antlers")
+				critters[i].festive = true
+	playable = true
+	loaded.emit()
 	if opts.has("play") or (shot != "" and not opts.has("cover")):
 		start(true)
 	if opts.has("look"):
@@ -128,13 +143,13 @@ func _demo(what: String) -> void:
 				for i in 5:
 					critters[[0, 5, 6, 12, 13][i]].wear(HATS[i])
 			"upd": ui.set_update("")
-			"tractor", "tree", "barn", "hay0", "slide": _toy(w)
+			"tractor", "tree", "barn", "hay0", "slide", "xtree", "snowman": _toy(w)
 			_: _on_button(w)
 
 
 func _cast() -> void:
 	var cast := [["pig", Vector3(0.4, 0, 3.4)], ["piglet", Vector3(-1.7, 0, 5.2)], ["piglet_spot", Vector3(2.5, 0, 5.4)], ["piglet", Vector3(-0.2, 0, 7.4)],
-		["sheep", Vector3(-2.6, 0, 0.2)], ["cow", Vector3(2.8, 0, 0.3)], ["pony", Vector3(-3.0, 0, -4.2)],
+		["sheep", Vector3(-2.6, 0, 0.2)], ["cow", Vector3(2.8, 0, 0.3)], ["pony", Vector3(-4.0, 0, -2.4)],
 		["hen", Vector3(1.6, 0, 8.6)], ["chick", Vector3(2.6, 0, 9.2)], ["chick", Vector3(0.9, 0, 9.6)], ["chick", Vector3(3.0, 0, 8.0)],
 		["duck", World.POND + Vector3(0.4, 0, 0.4)], ["bunny", Vector3(-2.6, 0, 8.4)], ["puppy", Vector3(0.3, 0, -1.6)]]
 	var n := {}
@@ -192,7 +207,7 @@ func in_house(p: Vector3) -> String:
 	return World.home_near(p, -0.12)
 
 
-const ROUND := [[World.TREE, 0.45], [World.HAY, 0.8], [World.HAY2, 0.8],
+var ROUND := [[World.TREE, 0.45], [World.HAY, 0.8], [World.HAY2, 0.8],
 	[World.SLIDE + Vector3(0, 0, -2.1), 0.75], [World.SLIDE + Vector3(0, 0, -0.9), 0.75], [World.SLIDE + Vector3(0, 0, 0.3), 0.75], [World.SLIDE + Vector3(0, 0, 1.5), 0.7]]
 
 
@@ -481,6 +496,8 @@ func _swallow(c: Critter, id: int) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if not playable:
+		return
 	for b in balls + foods:
 		var p := b.position
 		if absf(p.x) > World.HX + 1.2 or absf(p.z) > World.HZ + 1.2 or p.y < -2.0 or p.y > 16.0:
@@ -494,7 +511,7 @@ func _physics_process(dt: float) -> void:
 			if ex + ez > 0.0:
 				b.apply_central_force(Vector3(-signf(p.x) * ex, 0, -signf(p.z) * ez) * 7.0 * b.mass)
 			match zone_at(p):
-				"pond":        # flota
+				"pond" when not Toy.xmas:        # flota
 					b.apply_central_force(Vector3(0, (0.42 - p.y) * 60.0 - b.linear_velocity.y * 4.0 + 9.8, 0) * b.mass)
 					b.apply_central_force((World.POND - p).slide(Vector3.UP).normalized() * -0.8 * b.mass)
 					if b.linear_velocity.y < -2.0:
@@ -529,6 +546,8 @@ func _physics_process(dt: float) -> void:
 # ===================================================================== dedos
 
 func _unhandled_input(e: InputEvent) -> void:
+	if not playable:
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			idle = 0.0
@@ -610,8 +629,9 @@ func _press(p: Vector2) -> Dictionary:
 func _tap_world(p: Vector2) -> void:
 	for q in [[world.tractor.position + Vector3(0, 1.0, 0), 1.3, "tractor"], [world.cart.position + Vector3(0, 0.6, 0), 0.9, "tractor"],
 			[World.TREE + Vector3(0, 2.4, 0), 1.35, "tree"], [World.BARN + Vector3(0, 2.0, 1.0), 2.3, "barn"], [World.HAY + Vector3(0, 0.6, 0), 0.8, "hay0"], [World.HAY2 + Vector3(0, 0.6, 0), 0.8, "hay1"],
+			[World.XTREE + Vector3(0, 2.6, 0), 2.0 if Toy.xmas else 0.0001, "xtree"], [World.SNOWMAN + Vector3(0, 1.3, 0), 1.2 if Toy.xmas else 0.0001, "snowman"],
 			[World.TRAMP + Vector3(0, 0.45, 0), 1.2, "tramp"], [World.SLIDE + Vector3(0, 1.0, 0.3), 1.2, "slide"]]:
-		if _hit(q[0], q[1], p) < 1.0:
+		if q[1] > 0.01 and _hit(q[0], q[1], p) < 1.0:
 			_toy(q[2])
 			_star()
 			_buzz()
@@ -721,6 +741,10 @@ func _toy(n: String) -> void:
 	match n:
 		"tractor": world.start_tractor()
 		"tree": world.shake_tree()
+		"xtree":
+			world.poke_xtree()
+			cheer_all(World.XTREE + Vector3(0, 3, 0))
+		"snowman": world.poke_snowman()
 		"barn": world.open_barn()
 		"hay0": world.poke_hay(0)
 		"hay1": world.poke_hay(1)
@@ -772,6 +796,12 @@ func _buzz() -> void:
 
 
 func splash(at: Vector3, k: float, muddy := false) -> void:
+	if Toy.xmas and not muddy:       # el estanque es una pista de hielo
+		for i in int(6 * k) + 2:
+			fx.sparkle(at, Color.WHITE)
+		Sfx.play("sparkle", at, 0.6 * k, 1.3)
+		world.ripple(at, 1.0)
+		return
 	fx.drops(Vector3(at.x, 0.15, at.z), int(9 * k) + 2, muddy)
 	Sfx.play("water", at, 0.75 * k, 0.75 if muddy else 1.1)
 	if not muddy:
@@ -794,8 +824,8 @@ func _on_button(n: String) -> void:
 	match n:
 		"food":
 			var k: String = FOODS[food_i]
-			food_i = (food_i + 1) % 3
-			ui.set_food(food_i)
+			food_i = (food_i + 1) % FOODS.size()
+			ui.set_food(FOODS[food_i])
 			Sfx.ui("pick", 0.8)
 			for i in 3:
 				drop_food(k, _in_pen(cam_at + Vector3(randf_range(-2.6, 2.6), 0, randf_range(-2.0, 3.0))) + Vector3(0, 6.5 + i * 1.1, 0))
@@ -907,7 +937,7 @@ func _open_gift() -> void:
 	fx.confetti(p + Vector3(0, 0.8, 0), 60)
 	fx.burst(p + Vector3(0, 0.8, 0), "star", 7)
 	_buzz()
-	var l := critters.filter(func(c: Critter) -> bool: return c.hat == "" and c.mode == Critter.Mode.FREE)
+	var l := critters.filter(func(c: Critter) -> bool: return (c.hat == "" or c.festive) and c.mode == Critter.Mode.FREE)
 	if l.is_empty():
 		l = critters.duplicate()
 	l.sort_custom(func(a: Critter, b: Critter) -> bool: return a.position.distance_to(p) < b.position.distance_to(p))
@@ -974,7 +1004,7 @@ func _save() -> void:
 	var f := ConfigFile.new()
 	f.set_value("farm", "stars", stars)
 	f.set_value("farm", "muted", sfx.muted)
-	f.set_value("farm", "hats", critters.map(func(c: Critter) -> String: return c.hat))
+	f.set_value("farm", "hats", critters.map(func(c: Critter) -> String: return "" if c.festive else c.hat))
 	f.save("user://granja.cfg")
 
 
@@ -1060,6 +1090,8 @@ func _camera(dt: float) -> void:
 # ===================================================================== bucle
 
 func _process(dt: float) -> void:
+	if not playable:
+		return
 	dt = minf(dt, 0.05)
 	t += dt
 	party = maxf(0.0, party - dt)

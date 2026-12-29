@@ -4,6 +4,7 @@ Granja de juguete en 3D para niños de 2 años. Renderizador GL Compatibility (O
 
 ## Estructura
 
+- `splash.gd` (escena `main.tscn`): pantalla de inicio con la versión y elección del tema por fecha (`--xmas=0/1` para forzarlo en pruebas). Carga `game.tscn` → `main.gd`.
 - `main.gd`: dedos (multitáctil), cámara, física, comida, regalos y reglas.
 - `critter.gd`: un animal (tareas, modos, acciones y postura con muelles). `director.gd`: escenas entre animales y horario.
 - `world.gd`: decorado y juguetes (casita, tobogán, estanque, granero, tractor, lluvia, día/noche).

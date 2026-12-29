@@ -33,8 +33,8 @@ func _ready() -> void:
 		var f := AudioStreamPlayer.new()
 		add_child(f)
 		flat.append(f)
-	day = _music("music_day")
-	night = _music("music_night")
+	day = _music("music_xmas" if Toy.xmas else "music_day")
+	night = _music("music_xmas_night" if Toy.xmas else "music_night")
 
 
 func _music(n: String) -> AudioStreamPlayer:

@@ -42,6 +42,7 @@ class Model:
         self.name, self.h = name, spacing
         self.prims, self.paints, self.hard, self.cuts = [], [], [], []
         self.rigid = False
+        self.occluder = self      # con qué volumen se calcula la oclusión ambiental
         self.bones = [("root", None, (0, 0, 0))]
 
     # ------------------------------------------------------------- huesos
@@ -113,6 +114,27 @@ class Model:
             d = np.maximum(d, -self._sd(c, P))
         rest = [p for p in self.prims if p["bone"] != "root"]
         return np.minimum(d, self._union(rest, P)) if rest else d
+
+    def ao(self, V, N, F):
+        """Oclusión ambiental: cuánto volumen hay cerca de cada punto en la dirección en la que mira.
+        Rayos fijos alrededor de la normal y suavizado por vecinos: degradados limpios, sin grano."""
+        size = max(0.35, float(np.ptp(V, axis=0).max()))
+        ref = np.where(np.abs(N[:, 1:2]) < 0.9, [[0, 1.0, 0]], [[1.0, 0, 0]])
+        T = np.cross(ref, N)
+        T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+        B = np.cross(N, T)
+        dirs = [N] + [N * .62 + (T * math.cos(a) + B * math.sin(a)) * .78 for a in np.arange(8) * math.pi / 4]
+        occ = np.zeros(len(V))
+        for d in dirs:
+            for k, w in ((0.035, .30), (0.08, .28), (0.16, .24), (0.28, .18)):
+                h = k * size
+                occ += w * np.clip((h - self.sdf(V + N * 0.004 + d * h)) / h, 0, 1.3)
+        a = np.clip(1 - occ / len(dirs) * 1.2, 0.12, 1)
+        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+        cnt = np.bincount(e[:, 0], minlength=len(V)) + 1.0
+        for _ in range(4):
+            a = (np.bincount(e[:, 0], a[e[:, 1]], len(V)) + a) / cnt
+        return a
 
     def _union(self, prims, P):
         d = None
@@ -210,8 +232,9 @@ class Model:
             sub = Model(self.name, self.h)
             sub.bones, sub.prims, sub.hard, sub.paints = self.bones, mine, hard, self.paints
             sub.cuts = self.cuts if b[0] == "root" else []
-            V, N, C, W, F = sub._build()
-            parts.append((V, N, C, W, F + off))
+            sub.occluder = self
+            V, N, C, W, F, A = sub._build()
+            parts.append((V, N, C, W, F + off, A))
             off += len(V)
         return tuple(np.vstack(x) for x in zip(*parts))
 
@@ -263,6 +286,7 @@ class Model:
         W = np.zeros((len(V), len(self.bones)))
         for j, p in enumerate(self.prims):
             W[:, self.bi(p["bone"])] = np.maximum(W[:, self.bi(p["bone"])], wb[:, j])
+        As = [self.occluder.ao(V, N, F)]
         Vs, Ns, Cs, Ws, Fs, off = [V], [N], [C], [W], [F], len(V)
         for v, nn, f, col, b in self.hard:
             w = np.zeros((len(v), len(self.bones)))
@@ -272,11 +296,13 @@ class Model:
             fl = (fnv * nn[f].mean(1)).sum(1) < 0
             f[fl] = f[fl][:, ::-1]
             Vs.append(v), Ns.append(nn), Cs.append(np.tile(col, (len(v), 1))), Ws.append(w), Fs.append(f + off)
+            As.append(np.ones(len(v)))
             off += len(v)
-        return np.vstack(Vs), np.vstack(Ns), np.vstack(Cs), np.vstack(Ws), np.vstack(Fs)
+        A = np.column_stack([np.concatenate(As), np.zeros(off)])
+        return np.vstack(Vs), np.vstack(Ns), np.vstack(Cs), np.vstack(Ws), np.vstack(Fs), A
 
     def export(self):
-        V, N, C, W, F = self.build()
+        V, N, C, W, F, A = self.build()
         top = np.argsort(-W, axis=1)[:, :4]
         tw = np.take_along_axis(W, top, 1)
         if tw.shape[1] < 4:
@@ -301,7 +327,8 @@ class Model:
             acc.append(a)
             return len(acc) - 1
         at = {"POSITION": put(V.astype("<f4"), 5126, "VEC3", 34962, True), "NORMAL": put(N.astype("<f4"), 5126, "VEC3", 34962),
-              "COLOR_0": put((np.clip(C, 0, 1) * 255).round().astype("u1"), 5121, "VEC4", 34962, norm=True)}
+              "COLOR_0": put((np.clip(C, 0, 1) * 255).round().astype("u1"), 5121, "VEC4", 34962, norm=True),
+              "TEXCOORD_0": put(A.astype("<f4"), 5126, "VEC2", 34962)}
         nodes = [{"name": self.name, "mesh": 0}]
         g = {"asset": {"version": "2.0", "generator": "sculpt.py"}, "scene": 0}
         roots = [0]
@@ -1167,6 +1194,180 @@ def hat_top():
     m.cyl((0, .15, 0), .155, .14, hexc("#5a4a8c", .3), k=.02, rnd=.035)
     m.tor((0, .06, 0), .152, .025, hexc("#ffd34d", .5), k=.01)
     return m
+
+
+# --- Navidad
+
+@model
+def xmas_tree():
+    """Abeto grande con bolas, nieve en las puntas y estrella (hueso star)."""
+    m = Model("xmas_tree", 0.11)
+    g, sn = hexc("#3fae5c"), hexc("#f4fbff", .1)
+    m.bone("crown", "root", (0, 1.0, 0))
+    m.bone("star", "crown", (0, 6.05, 0))
+    m.cap((0, 0, 0), (0, 1.2, 0), .34, hexc("#a8714a"), k=.05)
+    m.cyl((0, .28, 0), .62, .30, hexc("#ff6b6b", .3), rnd=.08)
+    m.tor((0, .55, 0), .62, .07, hexc("#ffd34d", .6), k=.02)
+    pal = ["#ff5c6c", "#ffd23f", "#55b4ff", "#ff9ac0", "#b18cf5", "#ffffff"]
+    q = 0
+    for i, (y, r, h) in enumerate(((1.15, 2.05, 1.9), (2.35, 1.65, 1.7), (3.45, 1.22, 1.5), (4.45, .80, 1.35))):
+        n = 11 - i * 2
+        m.cap((0, y + .28, 0), (0, y + h, 0), r * .62, g, "crown", .15, .10)
+        for j in range(n):
+            t = 2 * math.pi * (j + (i % 2) * .5) / n
+            c, sn_ = math.cos(t), math.sin(t)
+            tip = np.array([c * r, y, sn_ * r])
+            m.cap((c * r * .35, y + h * .42, sn_ * r * .35), tip, r * .20, g, "crown", .12, r * .135)
+            m.paint(tip + [0, .10, 0], (r * .26, r * .20, r * .26), sn, .05)
+            if j % 2 == i % 2:
+                m.ell(tip + [c * .02, -.20, sn_ * .02], (.155, .165, .155), hexc(pal[q % 6], .9), "crown", 0)
+                q += 1
+    for i in range(5):
+        t = math.radians(90 + i * 72)
+        for zz in (0,):
+            m.cap((0, 6.12, 0), (math.cos(t) * .46, 6.12 + math.sin(t) * .46, 0), .21, hexc("#ffd23f", .8), "star", .12, .06)
+    return m
+
+
+@model
+def snowman():
+    m = Model("snowman", 0.062)
+    w = hexc("#f6fbff", .15)
+    m.bone("body", "root", (0, .1, 0))
+    m.bone("head", "body", (0, 1.62, 0))
+    m.bone("hat", "head", (0, 2.40, 0))
+    m.bone("armL", "body", (-.52, 1.22, 0))
+    m.bone("armR", "body", (.52, 1.22, 0))
+    m.ell((0, .56, 0), (.78, .66, .74), w, "body")
+    m.ell((0, 1.28, 0), (.56, .50, .54), w, "body", .08)
+    m.ell((0, 1.98, .02), (.50, .47, .47), w, "head", .05)
+    m.tor((0, 1.62, 0), .40, .125, hexc("#ff5c6c", .2), "body", .02)
+    m.cap((.20, 1.56, .42), (.30, 1.05, .56), .115, hexc("#ff5c6c", .2), "body", .03, .13)
+    m.paint((.27, 1.25, .60), (.2, .05, .3), hexc("#ffffff"), .02)
+    m.cap((0, 1.94, .44), (0, 1.91, .86), .085, hexc("#ff8a2b", .4), "head", .01, .025)
+    m.cyl((0, 2.38, 0), .52, .05, hexc("#4a4668", .3), "hat", 0, .04)
+    m.cyl((0, 2.68, 0), .34, .30, hexc("#4a4668", .3), "hat", .03, .06)
+    m.tor((0, 2.48, 0), .345, .055, hexc("#ffd34d", .5), "hat", .01)
+    for s, nm in ((-1, "armL"), (1, "armR")):
+        m.cap((s * .50, 1.26, 0), (s * 1.06, 1.62, .10), .05, hexc("#8a5a3c"), nm, .02, .04)
+        m.cap((s * .92, 1.52, .08), (s * 1.12, 1.46, .16), .035, hexc("#8a5a3c"), nm, .02)
+        m.ell((s * 1.10, 1.66, .10), (.13, .14, .12), hexc("#6fc3ff", .2), nm, .03)
+    for y in (1.36, 1.10):
+        m.ball((-.02, y, m.surface(-.02, y)), (.055, .055, .03), hexc("#3a3448", .6), "body", 12)
+    m.face((.18, 2.08), .072, smile=(0, 1.80, .13), mouth=(0, 1.78, .07), cheeks=(.30, 1.92, .11, BLUSH))
+    return m
+
+
+@model
+def candy():
+    m = Model("candy", 0.03)
+    pts = [np.array([0, y, 0]) for y in np.linspace(0, .85, 10)] + [np.array([.20 - math.cos(a) * .20, .85 + math.sin(a) * .20, 0]) for a in np.linspace(.3, math.pi * 1.05, 9)]
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        m.cap(a, b, .078, hexc("#ff4f62" if (i // 2) % 2 else "#ffffff", .6), k=.01)
+    return m
+
+
+@model
+def cookie():
+    m = Model("cookie", 0.022)
+    c, w = hexc("#c98646"), hexc("#ffffff", .4)
+    R0 = rot(-78)
+    def pt(x, y, z=0):
+        return R0 @ np.array([x, y, z]) + [0, .10, 0]
+    m.cyl(pt(0, .23), .15, .045, c, R=R0 @ rot(90), rnd=.04)
+    for x in (-1, 1):
+        m.cap(pt(0, .04), pt(x * .19, .10), .062, c, k=.05)
+        m.cap(pt(0, -.04), pt(x * .11, -.24), .068, c, k=.05)
+        m.ell(pt(x * .055, .26, .045), (.02,) * 3, hexc("#4a2c30", .8), k=0)
+        m.ell(pt(x * .19, .10, .05), (.028, .014, .045), w, k=0)
+    m.cap(pt(0, .06), pt(0, -.06), .085, c, k=.05)
+    for y, col in ((.07, "#ff5c6c"), (-.02, "#6cc24a")):
+        m.ell(pt(0, y, .065), (.024,) * 3, hexc(col, .8), k=0)
+    for i in range(7):
+        u = (i - 3) / 3
+        m.ell(pt(u * .06, .185 + u * u * .025, .05), (.012,) * 3, w, k=0)
+    return m
+
+
+@model
+def wreath():
+    m = Model("wreath", 0.035)
+    for i in range(14):
+        t = i * math.pi / 7
+        m.ell((math.cos(t) * .30, math.sin(t) * .30, 0), (.125, .125, .09), hexc("#3fae5c" if i % 2 else "#58c46e"), k=.03)
+    for i in range(6):
+        t = i * math.pi / 3 + .3
+        m.ell((math.cos(t) * .30, math.sin(t) * .30, .10), (.05,) * 3, hexc("#ff4f62", .9), k=0)
+    for s in (-1, 1):
+        m.cap((0, -.30, .10), (s * .16, -.27, .12), .035, hexc("#ff4f62", .5), k=.03, rb=.085)
+    m.ell((0, -.30, .13), (.05,) * 3, hexc("#ff7c8a", .5), k=.01)
+    return m
+
+
+@model
+def sleigh():
+    """Trineo que sustituye al carrito del tractor en Navidad."""
+    m = Model("sleigh", 0.065)
+    r, g = hexc("#f2414f", .5), hexc("#ffd23f", .8)
+    m.box((0, .56, 0), (.62, .10, .85), r, rnd=.08)
+    for s in (-1, 1):
+        m.box((s * .62, .80, -.10), (.08, .28, .82), r, k=.05, rnd=.07)
+        m.cap((s * .62, 1.10, -.86), (s * .62, 1.04, .60), .075, g, k=.02)
+        m.cap((s * .56, .10, -.95), (s * .56, .10, .85), .065, g, k=.02)
+        m.cap((s * .56, .10, .85), (s * .56, .34, 1.16), .065, g, k=.03)
+        m.cap((s * .56, .34, 1.16), (s * .56, .55, 1.05), .065, g, k=.03)
+        for z in (-.6, .45):
+            m.cap((s * .56, .10, z), (s * .56, .52, z), .05, g, k=.03)
+    m.box((0, .98, -.85), (.62, .42, .09), r, k=.05, rnd=.08)
+    m.box((0, .80, .74), (.60, .26, .08), r, k=.05, rnd=.07)
+    m.box((0, .68, 0), (.50, .10, .70), hexc("#fff3e0"), rnd=.09)
+    m.cap((0, .45, .85), (0, .5, 1.45), .05, hexc("#8a5a3c"), k=.02)
+    return m
+
+
+@model
+def hat_santa():
+    m = Model("hat_santa", 0.018)
+    r, w = hexc("#f2414f", .25), hexc("#ffffff", 0)
+    for i in range(12):
+        t = i * math.pi / 6
+        m.ell((math.cos(t) * .185, .03, math.sin(t) * .185), (.062, .055, .062), w, k=.03)
+    m.cap((0, .04, 0), (.03, .24, 0), .165, r, k=.04, rb=.105)
+    m.cap((.03, .24, 0), (.17, .33, .02), .105, r, k=.05, rb=.055)
+    m.cap((.17, .33, .02), (.27, .24, .04), .055, r, k=.04, rb=.038)
+    m.ell((.29, .19, .05), (.075,) * 3, w, k=.01)
+    return m
+
+
+@model
+def hat_antlers():
+    m = Model("hat_antlers", 0.018)
+    b = hexc("#a8714a", .1)
+    m.tor((0, -.02, 0), .22, .025, hexc("#f2414f", .4), k=.01, R=rot(90))
+    for s in (-1, 1):
+        m.cap((s * .13, .14, 0), (s * .22, .46, -.02), .040, b, k=.03)
+        m.cap((s * .17, .28, 0), (s * .32, .36, .02), .034, b, k=.03)
+        m.cap((s * .20, .38, 0), (s * .12, .50, .02), .030, b, k=.03)
+        m.ell((s * .13, .13, .03), (.045,) * 3, hexc("#ffd23f", .9), k=0)
+    return m
+
+
+@model
+def icon_snow():
+    m = Model("icon_snow", 0.03)
+    w = hexc("#ffffff", .5)
+    for i in range(6):
+        t = i * math.pi / 3 + math.pi / 6
+        d = np.array([math.cos(t), math.sin(t), 0])
+        m.cap((0, 0, 0), d * .60, .072, w, k=.03)
+        for s in (-1, 1):
+            a = t + s * .9
+            m.cap(d * .34, d * .34 + np.array([math.cos(a), math.sin(a), 0]) * .20, .055, w, k=.03)
+    m.ell((0, 0, 0), (.14,) * 3, w, k=.04)
+    return m
+
+
+_lite("fir_far", "xmas_tree", 0.27)
 
 
 # --- iconos de la interfaz (se renderizan a PNG con dev/icons.tscn)

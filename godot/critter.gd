@@ -77,6 +77,7 @@ var bones := {}
 var rest := {}
 var hat_node: Node3D
 var hat := ""
+var festive := false           # el gorro es del tema navideño, no un regalo
 
 static var _shader: Shader
 
@@ -236,7 +237,8 @@ func poke() -> void:
 	if swim:
 		say()
 		squash(0.5)
-		main.splash(global_position, 0.8)
+		if not Toy.xmas:
+			main.splash(global_position, 0.8)
 		return
 	if taps == 1:
 		say()
@@ -384,6 +386,14 @@ func _land() -> void:
 
 
 func _enter_water() -> void:
+	if Toy.xmas:           # hielo: a patinar
+		swim = true
+		tasks.clear()
+		task = {}
+		act = ""
+		idle_t = randf_range(5.0, 9.0)
+		Sfx.play("wee", global_position, 0.5, def.pitch)
+		return
 	swim = true
 	tasks.clear()
 	task = {}
@@ -520,7 +530,7 @@ func _travel(dt: float) -> void:
 		to = task.to
 	var d := Vector3(to.x - position.x, 0, to.z - position.z)
 	var dist := d.length()
-	if dist < task.near or task.age > (24.0 if task.k == "go" else 12.0):
+	if dist < task.near or task.age > (34.0 if task.k == "go" else 12.0):
 		task = {}
 		return
 	var dir: Vector3 = main.steer(self, d / dist, to)
@@ -581,6 +591,9 @@ func _idle(dt: float) -> void:
 func _swim(dt: float) -> void:
 	var c: Vector3 = main.world.POND
 	idle_t = minf(idle_t - dt, 1.5) if main.night else idle_t - dt
+	if Toy.xmas:
+		_skate(dt)
+		return
 	position.y = lerpf(position.y, -0.24 * def.scale, dt * 6.0)
 	g.y = sin(t * 2.6) * 0.05
 	g.roll = sin(t * 1.9) * 0.08
@@ -602,6 +615,36 @@ func _swim(dt: float) -> void:
 		mode = Mode.AIR
 		vel = Vector3(sin(heading) * 2.0, 3.2, cos(heading) * 2.0)
 		tasks = [{k = "act", name = "shake", sec = 0.9}]
+
+
+## Patina en círculos y hace piruetas; al cansarse sale por el lado de la plaza.
+func _skate(dt: float) -> void:
+	var c: Vector3 = main.world.POND
+	position.y = lerpf(position.y, 0.05, dt * 8.0)
+	var a := atan2(position.z - c.z, position.x - c.x)
+	var rad: float = main.world.POND_R * (0.45 + 0.22 * sin(beat_off * 9.0 + def.r * 7.0))
+	var to := c + Vector3(cos(a + 0.7), 0, sin(a + 0.7)) * rad
+	if idle_t <= 0.0:
+		to = c + Vector3(1.0, 0, 0.3).normalized() * (main.world.POND_R + 1.4)
+	var d := Vector3(to.x - position.x, 0, to.z - position.z)
+	speed = lerpf(speed, 2.6, dt * 2.0)
+	position += d.normalized() * speed * dt
+	var twirl := fmod(t + beat_off * 4.0, 5.0)
+	if twirl < 1.1 and idle_t > 0.0:
+		heading += TAU * 1.6 * dt
+		g.y = sin(twirl / 1.1 * PI) * 0.35
+		g.wing = 1.2
+		g.mouth = 1.0
+	elif d.length() > 0.05:
+		heading = rotate_toward(heading, atan2(d.x, d.z), dt * 4.0)
+	g.roll = 0.16 + sin(t * 3.2) * 0.10
+	g.legs = 0.25 + 0.3 * sin(t * 3.2)
+	if fmod(t, 0.35) < dt:
+		main.world.ripple(position, 0.8)
+	if main.zone_at(position) != "pond":
+		swim = false
+		speed = 1.0
+		tasks = [{k = "act", name = "cheer", sec = 0.9}]
 
 
 # ===================================================================== acciones
@@ -804,6 +847,7 @@ func wear(h: String) -> void:
 		hat_node = null
 	if h == "":
 		return
+	festive = false
 	hat_node = Toy.make("hat_" + h)
 	add_child(hat_node)
 	hat_node.top_level = true

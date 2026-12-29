@@ -5,7 +5,10 @@ global uniform float daylight;
 global uniform float wind;
 uniform float sway = 0.10;
 uniform float rim = 0.35;
+uniform float snow = 0.0;
+varying float up;
 void vertex() {
+	up = NORMAL.y;
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float a = TIME * 1.7 + o.x * 0.7 + o.z * 0.5;
 	float k = max(VERTEX.y, 0.0) * sway * wind;
@@ -16,6 +19,8 @@ void vertex() {
 }
 void fragment() {
 	vec3 base = pow(COLOR.rgb, vec3(1.6));
+	base = mix(base, vec3(0.86, 0.93, 1.0), smoothstep(0.10, 0.45, up) * snow);
+	base *= mix(vec3(0.34, 0.40, 0.36), vec3(1.0), smoothstep(0.10, 0.80, UV.x));
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
 	ALBEDO = base;
 	ROUGHNESS = 1.0;

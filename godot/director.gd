@@ -182,7 +182,7 @@ func _s_parade(free: Array) -> void:
 	if not lead.free_to_play():
 		return
 	free.erase(lead)
-	var way := [Vector3(0, 0, 7.6), Vector3(3.4, 0, 4.6), Vector3(3.4, 0, -2.2), Vector3(0.2, 0, -4.8), Vector3(-2.8, 0, -1.8), Vector3(-2.8, 0, 5.0), Vector3(0.2, 0, 7.8)]
+	var way := [Vector3(0, 0, 8.8), Vector3(3.2, 0, 7.2), Vector3(3.4, 0, 2.0), Vector3(3.6, 0, -1.4), Vector3(-3.4, 0, -1.4), Vector3(-3.6, 0, 4.6), Vector3(0.2, 0, 9.0)]
 	_mark([lead])
 	for p in way:
 		lead.go(p, 0.72, 0.6)
@@ -265,6 +265,6 @@ func next_for(c: Critter) -> void:
 func to_bed(c: Critter) -> void:
 	c.busy = true
 	if main.in_house(c.position) != c.home:
-		c.enter_home(1.15)
+		c.enter_home(1.7)
 	c.call_fn(c.look_at_camera).act_for("yawn", 1.5).act_for("sleep", 9999.0)
 	_end(c)

@@ -7,6 +7,7 @@ uniform vec4 mudp;   // x, z, rx, rz
 uniform vec4 plaza; // x, z, rx, rz
 uniform vec4 doors[8]; // puerta (x,z) -> plaza (x,z)
 uniform vec4 track;  // medio ancho, medio largo, centro z, radio esquina
+uniform float snow = 0.0;
 varying vec3 w;
 float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -44,6 +45,15 @@ void fragment() {
 	c = mix(c, vec3(0.42, 0.22, 0.10), 1.0 - smoothstep(0.10, 0.18, dm));
 	float wet = 1.0 - smoothstep(-0.08, 0.0, dm);
 	c = mix(c, mix(vec3(0.250, 0.115, 0.050), vec3(0.340, 0.170, 0.078), smoothstep(0.35, 0.65, n2)), wet);
+	if (snow > 0.01) {
+		vec3 sc = mix(vec3(0.66, 0.77, 0.91), vec3(0.74, 0.83, 0.94), smoothstep(0.2, 0.8, n1 * 0.6 + n2 * 0.4));
+		float path = max(s, t);
+		sc = mix(sc * 0.90, sc, smoothstep(0.0, 0.55, d));                       // borde pisado junto a la plaza
+		vec3 packed = mix(c, sc * vec3(1.0, 0.95, 0.90), 0.34 + 0.22 * n1);
+		vec3 sn = mix(sc, packed, path);
+		float spark = step(0.9965, h2(floor(p * 26.0))) * (0.5 + 0.5 * sin(TIME * 3.0 + h2(floor(p * 26.0) + 3.0) * 60.0));
+		c = mix(c, sn + spark * (1.0 - path) * 0.6, snow * (1.0 - wet));
+	}
 	ALBEDO = c;
 	ROUGHNESS = mix(1.0, 0.22, wet);
 	SPECULAR = mix(0.0, 0.5, wet);
